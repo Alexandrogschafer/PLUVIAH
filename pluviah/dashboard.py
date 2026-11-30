@@ -22,7 +22,7 @@ from manning import (
     q_manning_circular_cheia, geom_trapezio, manning_Q, froude, tau_medio,
     y_normal, y_critico, b_para_Q, razao_enchimento_conduto_circular
 )
-from relatorio import gerar_pdf_bytes
+from relatorio import gerar_pdf_bytes, salvar_grafico_idf
 from config import (
     MATERIAIS_MANNING, G, RHO, DIAMETROS_COMERCIAIS_CONCRETO_MM, GIANDOTTI_FAIXA_AREA_KM2, N_MC_ADERENCIA
 )
@@ -44,26 +44,26 @@ st.markdown("""
     @import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css');
     body, .stApp { font-family: 'Poppins', sans-serif; }
     :root {
-        --primary-color: #56B4E9;
-        --background-color: #0F1116;
-        --secondary-background-color: #1E2129;
-        --text-color: #FAFAFA;
-        --light-text-color: #A0A0B0;
-        --border-color: #3A3D46;
+        --primary-color: #1F6FB2;
+        --background-color: #FFFFFF;
+        --secondary-background-color: #F3F6F9;
+        --text-color: #1F2328;
+        --light-text-color: #5A6270;
+        --border-color: #D8DEE6;
     }
     .stApp { background-color: var(--background-color); color: var(--text-color); }
-    h1, h2, h3 { color: #F8F8F8 !important; font-weight: 600; }
+    h1, h2, h3 { color: var(--text-color) !important; font-weight: 600; }
     h2 { border-bottom: 2px solid var(--border-color); padding-bottom: 10px; margin-bottom: 20px; }
     .stMetric, [data-testid="stMetric"], [data-testid="stExpander"], .stDataFrame, .stAlert, [data-testid="stVerticalBlockBorderWrapper"] {
         border-radius: 10px;
-        box-shadow: 0 4px 8px 0 rgba(0,0,0,0.2);
+        box-shadow: 0 2px 6px 0 rgba(0,0,0,0.06);
         background-color: var(--secondary-background-color);
         border: 1px solid var(--border-color);
         padding: 20px;
     }
     .stButton>button {
         border-radius: 8px; border: 2px solid var(--primary-color); background-color: var(--primary-color);
-        color: var(--background-color); font-weight: 600; transition: all 0.2s ease-in-out;
+        color: #FFFFFF; font-weight: 600; transition: all 0.2s ease-in-out;
     }
     .stButton>button:hover { background-color: transparent; color: var(--primary-color); }
     [data-testid="stSidebar"] > div:first-child { padding-top: 1.5rem; }
@@ -130,7 +130,7 @@ else:
                 "container": {"padding": "0!important", "background-color": "transparent"},
                 "icon": {"color": "var(--primary-color)", "font-size": "18px"},
                 "nav-link": {"font-size": "16px", "text-align": "left", "margin": "0px", "--hover-color": "var(--secondary-background-color)"},
-                "nav-link-selected": {"background-color": "var(--primary-color)", "color": "var(--background-color)", "font-weight": "600"},
+                "nav-link-selected": {"background-color": "var(--primary-color)", "color": "#FFFFFF", "font-weight": "600"},
             }
         )
 
@@ -175,9 +175,9 @@ if pagina_selecionada == "Visão Geral":
         st.subheader("Série Temporal da Precipitação (Horária)")
         fig_hourly = go.Figure(data=go.Scatter(x=df_analise.index, y=df_analise['precipitacao'],
                                               mode='lines', name='Precipitação Horária',
-                                              line=dict(color='#56B4E9', width=1)))
+                                              line=dict(color='#1F6FB2', width=1)))
         fig_hourly.update_layout(
-            template="plotly_dark", height=350,
+            template="plotly_white", height=350,
             paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
             xaxis_title="Data", yaxis_title="Precipitação (mm)",
             title="Precipitação Horária Registrada"
@@ -193,7 +193,7 @@ if pagina_selecionada == "Visão Geral":
         elif aggregation_level == 'Anual': df_plot = df_plot.resample('YE').sum()
 
         fig_serie = px.line(x=df_plot.index, y=df_plot.values, labels={'y': 'Precipitação (mm)', 'x': 'Data'}, title=f"Precipitação Agregada ({aggregation_level})")
-        fig_serie.update_layout(template="plotly_dark", height=400, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+        fig_serie.update_layout(template="plotly_white", height=400, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
         st.plotly_chart(fig_serie, use_container_width=True)
         
         st.divider()
@@ -214,8 +214,8 @@ if pagina_selecionada == "Visão Geral":
                 df_maximas, x="Ano", y="Precipitação Máxima (mm)",
                 title=f"Precipitações Máximas Anuais para Duração de {duracao_max}h", text_auto=".1f"
             )
-            fig_maximas.update_layout(template="plotly_dark", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-            fig_maximas.update_traces(marker_color='#56B4E9', textposition='outside')
+            fig_maximas.update_layout(template="plotly_white", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+            fig_maximas.update_traces(marker_color='#1F6FB2', textposition='outside')
             st.plotly_chart(fig_maximas, use_container_width=True)
             
             with st.expander("Ver dados da tabela de máximas anuais"):
@@ -258,25 +258,13 @@ elif pagina_selecionada == "Curvas IDF":
             fig_idf.update_layout(
                 title=f"Precipitação Estimada vs. Período de Retorno (Duração: {duracao_calculada}h)",
                 xaxis_title="Período de Retorno (anos)", yaxis_title="Precipitação (mm)",
-                xaxis_type="log", template="plotly_dark", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+                xaxis_type="log", template="plotly_white", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
                 legend=dict(yanchor="top", y=0.99, xanchor="left", x=0.01)
             )
             st.plotly_chart(fig_idf, use_container_width=True)
 
-            fig_pdf = go.Figure(fig_idf)
-            fig_pdf.update_layout(
-                template="plotly_white", 
-                paper_bgcolor='white', 
-                plot_bgcolor='white',
-                font=dict(color="black"),
-                xaxis=dict(gridcolor="lightgrey", linecolor="black", title_font=dict(color="black"), tickfont=dict(color="black")),
-                yaxis=dict(gridcolor="lightgrey", linecolor="black", title_font=dict(color="black"), tickfont=dict(color="black")),
-                title_font=dict(color="black"),
-                legend=dict(font=dict(color="black"))
-            )
-
             with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as tmpfile:
-                fig_pdf.write_image(tmpfile.name, scale=2)
+                salvar_grafico_idf(df_idf, duracao_calculada, tmpfile.name)
                 st.session_state['grafico_path'] = tmpfile.name
             
             st.subheader("Resultados da Análise IDF")

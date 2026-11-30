@@ -5,3 +5,4 @@ plotly>=5.20.0
 scipy>=1.15.0
 fpdf2>=2.8.7
 streamlit-option-menu>=0.4.0
+matplotlib>=3.8

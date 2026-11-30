@@ -24,20 +24,23 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos quatro pontos abai
 - Alertas de faixa de aplicabilidade para os métodos de Kirpich (área, declividade e comprimento) e Giandotti (área), conforme Silveira (2005). Os alertas não bloqueiam o cálculo. A aba de Kirpich passa a pedir a área da bacia.
 - Nota na aba de Giandotti: método para bacias maiores, incluído para comparação didática.
 - Manual (`docs/manual.md`): método de Giandotti e sua correção, faixas de aplicabilidade e procedimento dos testes de aderência.
-- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 75 testes).
+- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 77 testes).
 
 ### Alterado
 
-- O cálculo das curvas IDF leva cerca de 40 segundos por duração, por causa dos testes de aderência por Monte Carlo. O resultado fica em cache para a mesma série e duração.
+- O cálculo das curvas IDF leva de 1 a 3 minutos por duração, por causa dos testes de aderência por Monte Carlo nas três distribuições. O resultado fica em cache para a mesma série e duração.
 - A tabela IDF e o relatório PDF incluem as colunas da GEV; o cabeçalho da tabela no PDF ajusta a fonte à largura da coluna.
 - `calculate_idf_curves` retorna oito valores (antes seis), com os parâmetros da GEV ao final.
 - `dimensionar_conduto_circular` tem nova assinatura: recebe a série de diâmetros, o diâmetro mínimo e o critério de enchimento, e retorna o diâmetro nominal em milímetros.
 - Dependência mínima: `scipy>=1.15`.
+- Tema claro (fundo branco) no painel e nos gráficos, em `pluviah/.streamlit/config.toml` e no CSS do `dashboard.py`.
+- O gráfico das curvas IDF no relatório PDF passa a ser gerado com Matplotlib (nova dependência: `matplotlib>=3.8`).
 
 ### Corrigido
 
 - `tests/test_imports.py` falhava com `pytest` puro (`No module named 'pluviah'`); corrigido com `pytest.ini`.
 - Aviso de descontinuação do SciPy no teste de Anderson-Darling.
+- A aba "Curvas IDF" falhava ao salvar o gráfico para o relatório PDF (`write_image` do Plotly exige o pacote Kaleido e um navegador instalado, ausentes do `requirements.txt`). O gráfico do PDF agora é gerado com Matplotlib.
 
 ## Planejado para a v1.2.0
 

@@ -30,6 +30,8 @@ pytest pluviah/tests/test_tc.py::test_kirpich_calculo_correto
 
 The full suite takes about 35 s, almost all of it in `pluviah/tests/test_idf.py` (Monte Carlo goodness-of-fit). `pytest.ini` sets `pythonpath = .` so that `tests/test_imports.py` can `import pluviah` under bare `pytest` as well as `python -m pytest`.
 
+The UI theme (light) is set in `pluviah/.streamlit/config.toml` and mirrored by the CSS variables at the top of `dashboard.py`; keep both in sync.
+
 There is no lint/format config file checked in; `black`, `ruff`, `mypy` are listed as dev dependencies but have no project config, so run them with their defaults if needed.
 
 ## Architecture
@@ -44,7 +46,7 @@ When adding a new module in `pluviah/`, follow this same flat-import convention 
 
 **Cross-tab data flow via `st.session_state`**: results computed on one dashboard page feed into later pages entirely through `session_state` keys (no other shared state mechanism). The dependency chain is:
 1. "Visão Geral" → loads `df` from an uploaded CSV via `data_handler.load_data`.
-2. "Curvas IDF" → computes annual maxima + Gumbel/LP3/GEV fits → stores `idf_results` (the raw 8-tuple), `df_idf`, `gumbel_params_tuple`, `lp3_params_tuple`, `gev_params_tuple`, `params_gumbel`, `params_lp3`, `params_gev`, `duracao_idf_calculada`, `grafico_path` (a temp PNG of the IDF chart, used later by the PDF report).
+2. "Curvas IDF" → computes annual maxima + Gumbel/LP3/GEV fits → stores `idf_results` (the raw 8-tuple), `df_idf`, `gumbel_params_tuple`, `lp3_params_tuple`, `gev_params_tuple`, `params_gumbel`, `params_lp3`, `params_gev`, `duracao_idf_calculada`, `grafico_path` (a temp PNG of the IDF chart drawn with Matplotlib by `relatorio.salvar_grafico_idf`, used later by the PDF report — do not switch back to Plotly's `write_image`, which needs Kaleido plus a system browser).
 3. "Chuva de Projeto" → reads the Gumbel/LP3/GEV param tuples, computes `chuva_proj_result` / `intensidade_proj_result`.
 4. "Tempo de Concentração" → stores `tc_min` (not consumed by later pages, only by the PDF report).
 5. "Vazão de Projeto" → reads `intensidade_proj_result`, computes `q_projeto` via the Rational Method (also stores `vazao_C`, `vazao_A`).

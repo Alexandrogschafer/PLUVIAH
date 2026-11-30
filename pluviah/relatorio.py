@@ -2,6 +2,38 @@
 
 from fpdf import FPDF
 import streamlit as st
+import matplotlib
+matplotlib.use("Agg")  # sem interface grafica: so gera arquivos
+import matplotlib.pyplot as plt
+
+
+def salvar_grafico_idf(df_idf, duracao, caminho):
+    """Salva em PNG o grafico das alturas de chuva por periodo de retorno usado no relatorio PDF.
+
+    Usa Matplotlib (e nao a exportacao de imagem do Plotly), para nao depender do Kaleido
+    nem de um navegador instalado no sistema.
+    """
+    series = [
+        (f"Gumbel_{duracao}h (mm)", "Gumbel", "#D55E00", "o"),
+        (f"LP3_{duracao}h (mm)", "Log-Pearson III", "#0072B2", "s"),
+        (f"GEV_{duracao}h (mm)", "GEV", "#009E73", "^"),
+    ]
+    fig, ax = plt.subplots(figsize=(8, 4.5), dpi=150)
+    for coluna, rotulo, cor, marcador in series:
+        if coluna in df_idf.columns:
+            ax.plot(df_idf["TR (anos)"], df_idf[coluna], marker=marcador, color=cor, label=rotulo, linewidth=1.6)
+    ax.set_xscale("log")
+    ax.set_xticks(list(df_idf["TR (anos)"]))
+    ax.set_xticklabels([str(int(t)) for t in df_idf["TR (anos)"]])
+    ax.set_xlabel("Período de Retorno (anos)")
+    ax.set_ylabel("Precipitação (mm)")
+    ax.set_title(f"Precipitação estimada vs. período de retorno (duração: {duracao} h)")
+    ax.grid(True, which="both", color="#DDDDDD", linewidth=0.6)
+    ax.legend(loc="upper left", frameon=False)
+    fig.tight_layout()
+    fig.savefig(caminho)
+    plt.close(fig)
+    return caminho
 
 class PDF(FPDF):
     def header(self):
