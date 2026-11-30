@@ -6,7 +6,7 @@ RHO = 1000.0  # Densidade da água (kg/m³)
 
 # Testes de aderência (K-S e Anderson-Darling) por Monte Carlo, com os parâmetros
 # reestimados em cada amostra simulada (scipy.stats.goodness_of_fit)
-N_MC_ADERENCIA = 999     # número de amostras simuladas; o p-valor tem resolução de 1/(N+1)
+N_MC_ADERENCIA = 199     # número de amostras simuladas; o p-valor tem resolução de 1/(N+1) = 0,005
 SEMENTE_ADERENCIA = 42   # semente fixa, para resultados reprodutíveis
 
 # Faixas de aplicabilidade dos métodos de tempo de concentração (mínimo, máximo)

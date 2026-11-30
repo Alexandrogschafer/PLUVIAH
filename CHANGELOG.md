@@ -12,7 +12,7 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos quatro pontos abai
 - **Tempo de concentração de Giandotti: fórmula corrigida.** A v1.0.0 usava uma fórmula incorreta, `Tc(h) = (4·A + 1,5·L) / (0,8·ΔH)`. A v1.1.0 usa `Tc(h) = (4·√A + 1,5·L) / (0,8·√H)`, com `H` = altitude média da bacia menos a cota do exutório. Para A = 10 km², L = 5 km e altura de 100 m, o resultado passa de 35,6 min para 151,1 min. No painel, os campos "cota máxima" e "cota mínima" foram substituídos por "altitude média da bacia" e "cota do exutório".
 - **Condutos circulares: diâmetros comerciais.** O diâmetro recomendado deixa de ser calculado em passos de 1 cm e passa a ser o menor diâmetro nominal da série comercial de tubos de concreto (DN 300 a DN 2000, ABNT NBR 8890) que atende à capacidade a seção cheia e ao enchimento máximo (y/D) configurado. Para Q = 0,3 m³/s, n = 0,013 e S = 0,01, o resultado passa de 0,460 m para DN 500.
 - **Condutos circulares: velocidade exibida.** A velocidade apresentada passa a ser a da vazão de projeto na seção parcialmente cheia do diâmetro adotado. Na v1.0.0 era a velocidade a seção cheia, na vazão de capacidade. No mesmo exemplo, passa de 1,82 m/s para 2,13 m/s.
-- **Testes de aderência: p-valores.** Os p-valores passam a ser calculados por Monte Carlo (999 amostras, semente fixa), com os parâmetros reestimados em cada amostra simulada. O p-valor do teste K-S de Gumbel, único exibido na v1.0.0, era o tabelado, que trata os parâmetros como conhecidos e sai otimista; os valores da v1.1.0 diferem para a mesma série.
+- **Testes de aderência: p-valores.** Os p-valores passam a ser calculados por Monte Carlo (199 amostras, semente fixa; resolução de 0,005), com os parâmetros reestimados em cada amostra simulada. O p-valor do teste K-S de Gumbel, único exibido na v1.0.0, era o tabelado, que trata os parâmetros como conhecidos e sai otimista; os valores da v1.1.0 diferem para a mesma série.
 
 ### Adicionado
 
@@ -28,7 +28,7 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos quatro pontos abai
 
 ### Alterado
 
-- O cálculo das curvas IDF leva de 1 a 3 minutos por duração, por causa dos testes de aderência por Monte Carlo nas três distribuições. O resultado fica em cache para a mesma série e duração.
+- O cálculo das curvas IDF leva cerca de 30 a 40 segundos por duração, por causa dos testes de aderência por Monte Carlo nas três distribuições (199 amostras; com 999 levaria cerca de 3 minutos). O resultado fica em cache para a mesma série e duração.
 - A tabela IDF e o relatório PDF incluem as colunas da GEV; o cabeçalho da tabela no PDF ajusta a fonte à largura da coluna.
 - `calculate_idf_curves` retorna oito valores (antes seis), com os parâmetros da GEV ao final.
 - `dimensionar_conduto_circular` tem nova assinatura: recebe a série de diâmetros, o diâmetro mínimo e o critério de enchimento, e retorna o diâmetro nominal em milímetros.

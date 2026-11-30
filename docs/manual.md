@@ -77,15 +77,15 @@ Para cada distribuição ajustada (Gumbel, Log-Pearson III e GEV) o PLUVIAH apre
 **Procedimento.** Os p-valores são obtidos por simulação de Monte Carlo, com `scipy.stats.goodness_of_fit`:
 
 1. calcula-se a estatística do teste (K-S ou A-D) entre a série observada e a distribuição ajustada pelo PLUVIAH;
-2. sorteiam-se 999 amostras sintéticas, do mesmo tamanho da série, a partir da distribuição ajustada;
+2. sorteiam-se 199 amostras sintéticas, do mesmo tamanho da série, a partir da distribuição ajustada;
 3. em cada amostra sintética os parâmetros são **reestimados** (por máxima verossimilhança) e a estatística é recalculada contra essa nova distribuição;
 4. o p-valor é a fração de amostras sintéticas com estatística maior ou igual à observada, calculada como `(k + 1) / (N + 1)`.
 
 **Por que reestimar os parâmetros.** Os parâmetros são estimados na mesma série que depois é testada, então a distribuição ajustada fica naturalmente próxima dos dados. Os p-valores tabelados do K-S supõem parâmetros conhecidos de antemão e, nessa situação, saem otimistas (altos demais). Reestimar os parâmetros em cada amostra simulada reproduz esse efeito na distribuição de referência e corrige o p-valor.
 
-**Reprodutibilidade.** A semente do gerador é fixa: a mesma série produz sempre os mesmos p-valores. O número de amostras (`N_MC_ADERENCIA = 999`) e a semente (`SEMENTE_ADERENCIA = 42`) ficam em `pluviah/config.py`.
+**Reprodutibilidade.** A semente do gerador é fixa: a mesma série produz sempre os mesmos p-valores. O número de amostras (`N_MC_ADERENCIA = 199`) e a semente (`SEMENTE_ADERENCIA = 42`) ficam em `pluviah/config.py`.
 
-**Leitura do resultado.** Adota-se o nível de significância de 5%: p-valor acima de 0,05 é apresentado como "Boa aderência" no painel e "Aceito" no relatório. Com 999 amostras o p-valor tem resolução de 0,001 e o menor valor possível é 0,001.
+**Leitura do resultado.** Adota-se o nível de significância de 5%: p-valor acima de 0,05 é apresentado como "Boa aderência" no painel e "Aceito" no relatório. Com 199 amostras o p-valor tem resolução de 0,005 e o menor valor possível é 0,005, o que basta para a decisão a 5%. O número foi escolhido para manter o cálculo das curvas IDF abaixo de um minuto por duração, viável em aula; para análises em que se queira mais precisão no p-valor, basta aumentar `N_MC_ADERENCIA` em `pluviah/config.py` (999 amostras levam cerca de 3 minutos por duração).
 
 **Observações.**
 

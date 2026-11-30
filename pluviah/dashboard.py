@@ -229,7 +229,7 @@ elif pagina_selecionada == "Curvas IDF":
     
     if st.button("Calcular Curvas IDF e Ajuste Estatístico"):
         trs = np.array([2, 5, 10, 25, 50, 100])
-        with st.spinner(f"Ajustando curvas para {duracao_idf}h e calculando os testes de aderência por Monte Carlo (pode levar cerca de 1 minuto)..."):
+        with st.spinner(f"Ajustando curvas para {duracao_idf}h e calculando os testes de aderência por Monte Carlo (pode levar até 1 minuto)..."):
             series_maximas = cached_calculate_annual_maxima(st.session_state.df, duracao_idf)
             results = cached_calculate_idf_curves(series_maximas, duracao_idf, trs)
             st.session_state['idf_results'] = results
