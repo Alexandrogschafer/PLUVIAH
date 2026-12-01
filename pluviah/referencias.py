@@ -198,7 +198,8 @@ NORMAS = pd.DataFrame([
     ("Norma ABNT", "ABNT NBR 16085:2020", "Poços de visita e inspeção pré-moldados em concreto armado para sistemas enterrados — Requisitos e métodos de ensaio",
      "Poços de visita"),
     ("Norma ABNT", "ABNT NBR 17015:2023", "Execução de obras lineares para transporte de água bruta e tratada, esgoto sanitário e drenagem urbana, utilizando tubos rígidos, semirrígidos e flexíveis",
-     "Valas, assentamento e reaterro em redes de drenagem"),
+     "Valas, assentamento e reaterro em redes de drenagem. Publicada em 08/2022 (edição atual 07/2023), quando a "
+     "NBR 12266:1992 (valas) e a NBR 9814:1987 foram canceladas; o texto delas serviu de base à nova norma"),
     ("Norma ABNT", "ABNT NBR 15527:2019", "Aproveitamento de água de chuva de coberturas para fins não potáveis — Requisitos",
      "Reservatórios de aproveitamento (controle na fonte)"),
     ("Norma ABNT", "ABNT NBR 16416:2015", "Pavimentos permeáveis de concreto — Requisitos e procedimentos",
