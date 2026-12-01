@@ -13,7 +13,7 @@ Os métodos de tempo de concentração são empíricos e valem para o tipo de ba
 | Kirpich (1940) | comprimento do curso d'água | 0,10 a 1,19 km |
 | Giandotti (1934) | área da bacia | 170 a 70.000 km² |
 
-Fonte: Kirpich (1940) e Giandotti (1934), conforme Silveira (2005), RBRH v.10, p.75-89. Os limites ficam em `pluviah/config.py`.
+Fonte: Kirpich (1940) e Giandotti (1934), conforme Silveira (2005), RBRH v.10, n.1, p.5-23. Os limites ficam em `pluviah/config.py`.
 
 A área da bacia não entra na fórmula de Kirpich; a aba a solicita apenas para essa verificação.
 

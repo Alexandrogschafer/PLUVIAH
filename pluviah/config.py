@@ -14,7 +14,7 @@ COBERTURA_MINIMA_ANO = 90.0  # % mínimo de registros (horas) com dado para o an
 N_MIN_GEV = 30               # abaixo deste número de anos o painel avisa que a forma (ξ) da GEV é instável
 
 # Faixas de aplicabilidade dos métodos de tempo de concentração (mínimo, máximo)
-# Fonte: Kirpich (1940) e Giandotti (1934), conforme Silveira (2005), RBRH v.10, p.75-89
+# Fonte: Kirpich (1940) e Giandotti (1934), conforme Silveira (2005), RBRH v.10, n.1, p.5-23
 KIRPICH_FAIXA_AREA_KM2 = (0.005, 0.45)
 KIRPICH_FAIXA_DECLIVIDADE_M_M = (0.02, 0.09)
 KIRPICH_FAIXA_COMPRIMENTO_KM = (0.10, 1.19)
