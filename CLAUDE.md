@@ -28,7 +28,7 @@ pytest pluviah/tests/test_tc.py
 pytest pluviah/tests/test_tc.py::test_kirpich_calculo_correto
 ```
 
-The full suite takes about 35 s, almost all of it in `pluviah/tests/test_idf.py` (Monte Carlo goodness-of-fit). `pytest.ini` sets `pythonpath = .` so that `tests/test_imports.py` can `import pluviah` under bare `pytest` as well as `python -m pytest`.
+The full suite takes about 75 s, almost all of it in `pluviah/tests/test_idf.py` (Monte Carlo goodness-of-fit). `pytest.ini` sets `pythonpath = .` so that `tests/test_imports.py` can `import pluviah` under bare `pytest` as well as `python -m pytest`.
 
 The UI theme (light) is set in `.streamlit/config.toml` at the repo root (Streamlit Community Cloud only reads it there, and the app must run from the repo root) and mirrored by the CSS variables at the top of `dashboard.py`; keep both in sync.
 
@@ -42,16 +42,21 @@ There is no lint/format config file checked in; `black`, `ruff`, `mypy` are list
 
 When adding a new module in `pluviah/`, follow this same flat-import convention rather than introducing `pluviah.`-qualified imports — mixing the two will break under one of the two run modes.
 
-**Layered structure**: `dashboard.py` is the only Streamlit-aware orchestration layer — it holds all UI (`st.*` calls), page routing (one `elif pagina_selecionada == "..."` block per sidebar tab), and cross-page state via `st.session_state`. All hydrology/hydraulics math is kept in plain, Streamlit-independent functions in `data_handler.py`, `idf.py`, `tc.py`, `racional.py`, and `manning.py`, which is what makes those functions unit-testable in isolation (see `pluviah/tests/`). The one exception is `relatorio.py`, which imports `streamlit` directly (for `@st.cache_data` on `gerar_pdf_bytes`) even though it's otherwise a pure PDF-building module (subclasses `fpdf.FPDF`).
+**Layered structure**: `dashboard.py` is the only Streamlit-aware orchestration layer — it holds all UI (`st.*` calls), page routing (one `elif pagina_selecionada == "..."` block per sidebar tab), and cross-page state via `st.session_state`. All hydrology/hydraulics math is kept in plain, Streamlit-independent functions in `data_handler.py`, `idf.py`, `chuvas_intensas.py`, `tc.py`, `racional.py`, `manning.py`, `memoria.py`, `cenarios.py` and `exportar.py`, which is what makes those functions unit-testable in isolation (see `pluviah/tests/`). The one exception is `relatorio.py`, which imports `streamlit` directly (for `@st.cache_data` on `gerar_pdf_bytes`) even though it's otherwise a pure PDF-building module (subclasses `fpdf.FPDF`).
 
-**Cross-tab data flow via `st.session_state`**: results computed on one dashboard page feed into later pages entirely through `session_state` keys (no other shared state mechanism). The dependency chain is:
-1. "Visão Geral" → loads `df` from an uploaded CSV via `data_handler.load_data`.
-2. "Curvas IDF" → computes annual maxima + Gumbel/LP3/GEV fits → stores `idf_results` (the raw 8-tuple), `df_idf`, `gumbel_params_tuple`, `lp3_params_tuple`, `gev_params_tuple`, `params_gumbel`, `params_lp3`, `params_gev`, `duracao_idf_calculada`, `idf_selecao_anos` (minimum annual coverage, years used/excluded and the per-year coverage table; only years with coverage ≥ `COBERTURA_MINIMA_ANO`, default 90%, enter the fit), `grafico_path` (a temp PNG of the IDF chart drawn with Matplotlib by `relatorio.salvar_grafico_idf`, used later by the PDF report — do not switch back to Plotly's `write_image`, which needs Kaleido plus a system browser).
-3. "Chuva de Projeto" → reads the Gumbel/LP3/GEV param tuples, computes `chuva_proj_result` / `intensidade_proj_result`.
-4. "Tempo de Concentração" → stores `tc_min` (not consumed by later pages, only by the PDF report).
-5. "Vazão de Projeto" → reads `intensidade_proj_result`, computes `q_projeto` via the Rational Method (also stores `vazao_C`, `vazao_A`).
-6. "Condutos Circulares" / "Canais Abertos" → read `q_projeto` as the default design discharge, compute conduit diameter or channel depth/width. The conduit page stores `conduto_d_teorico`, `conduto_dn_mm`, `conduto_d_rec`, `conduto_Q_calc`, `conduto_V`, `conduto_razao_yD`, `conduto_dentro_criterio`, and removes all of them when no diameter satisfies the design, so a stale result never reaches the PDF.
-7. "Relatório PDF" → gates on `df_idf` and `grafico_path` being present, then assembles a `dados_para_relatorio` dict from whatever session_state keys were populated by earlier steps and passes it to `relatorio.gerar_pdf_bytes`.
+**Cross-tab data flow via `st.session_state`**: results computed on one dashboard page feed into later pages entirely through `session_state` keys (no other shared state mechanism). The sidebar menu is always visible (a published equation can be typed without loading a series). Tab order and keys:
+1. "Visão Geral" → loads `df` via `data_handler.load_data` (hourly or daily; `serie_diaria(df)` tells which).
+2. "Curvas IDF" → annual maxima via `chuvas_intensas.maximas_anuais` (daily series: 1-day max × DAEE/CETESB coefficient) + Gumbel/LP3/GEV fits → stores `idf_results` (the raw 8-tuple), `df_idf`, `gumbel_params_tuple`, `lp3_params_tuple`, `gev_params_tuple`, `params_gumbel`, `params_lp3`, `params_gev`, `duracao_idf_calculada`, `idf_selecao_anos` (minimum annual coverage, years used/excluded, `maximas_usadas` and the per-year coverage table; only years with coverage ≥ `COBERTURA_MINIMA_ANO`, default 90%, enter the fit), `grafico_path` (a temp PNG of the IDF chart drawn with Matplotlib by `relatorio.salvar_grafico_idf` — do not switch back to Plotly's `write_image`, which needs Kaleido plus a system browser). Also draws the probability plot (Weibull positions + optional bootstrap band, `idf.faixa_de_confianca`).
+3. "Equação IDF" → stores `equacao_idf` (dict K, a, b, c, t_min, t_max, tr_min, tr_max, R2, erro_rel_max, origem, and `tabela` when fitted), either fitted by `chuvas_intensas.ajustar_equacao_idf` or typed by the user.
+4. "Tempo de Concentração" → `tc_min`, `tc_metodo`, `tc_memoria`, `tc_alertas`.
+5. "Chuva de Projeto" → from `equacao_idf` (duration defaults to `tc_min`) or from the param tuples (duration fixed to `duracao_idf_calculada`) → `chuva_proj_result`, `intensidade_proj_result`, `chuva_proj_tr`, `chuva_proj_duracao_min`, `chuva_proj_memoria`.
+6. "Hietograma" → `hietograma` (DataFrame), `hietograma_params`; needs `equacao_idf`.
+7. "Vazão de Projeto" → reads `intensidade_proj_result`, stores `q_projeto`, `vazao_C`, `vazao_A`, `vazao_memoria`.
+8. "Condutos Circulares" / "Canais Abertos" → read `q_projeto` as the default. The conduit page stores `conduto_d_teorico`, `conduto_dn_mm`, `conduto_d_rec`, `conduto_Q_calc`, `conduto_V`, `conduto_razao_yD`, `conduto_dentro_criterio`, and removes all of them when no diameter satisfies the design, so a stale result never reaches the PDF. The channel page stores `canal_yn`, `canal_yc`, `canal_regime`, `canal_memoria`.
+9. "Cenários" → `cenarios` = (parameter, DataFrame from `cenarios.tabela_cenarios`); needs `equacao_idf`.
+10. "Relatório PDF" → enabled once anything was computed; assembles `dados_para_relatorio` (IDF section only when `df_idf` and `grafico_path` exist, plus `equacao`, `hietograma` and `memoria`) and passes it to `relatorio.gerar_pdf_bytes`.
+
+Every page's calculation memory goes through `mostrar_memoria(linhas, etapa)`, which also stores it in `st.session_state["memoria"][etapa]` for the PDF; text built in `memoria.py` uses Unicode symbols and must go through `memoria.para_pdf` before reaching fpdf (latin-1 only). Table downloads use `exportar.csv_ptbr` / `exportar.excel`.
 
 Because of this, changing a `session_state` key name in one page's block requires updating every downstream page that reads it, plus the `dados_para_relatorio` dict in the "Relatório PDF" block.
 
@@ -63,6 +68,6 @@ Because of this, changing a `session_state` key name in one page's block require
 
 **Numerical solving pattern**: `manning.py`'s inverse hydraulic calculations (`y_normal`, `y_critico`, `b_para_Q`, and `razao_enchimento_conduto_circular` for the conduit fill ratio) are all root-finds of a closed-form forward function (`manning_Q`, `froude`) via the shared `bissecao` (bisection) helper — there's no `scipy.optimize` dependency for these paths. Any new "solve for X given Q" channel function should follow the same `def f(x): return forward_calc(...) - target; return bissecao(f, ...)` shape.
 
-**Constants and lookups** (gravity, water density, Manning's n by material, commercial diameter series, Tc applicability ranges, Monte Carlo sample count and seed) live in `config.py` as flat module-level constants/dicts — not a class or settings object.
+**Constants and lookups** (gravity, water density, Manning's n by material, commercial diameter series, Tc applicability ranges, Monte Carlo sample count and seed) (plus disaggregation coefficients, default durations and TRs) live in `config.py` as flat module-level constants/dicts — not a class or settings object.
 
 **Two test roots**: `tests/test_imports.py` at repo root only smoke-tests that the `pluviah` namespace package imports; the real unit tests (one file per math module, using `pytest.approx` against hand-computed reference values) live in `pluviah/tests/`.

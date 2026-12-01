@@ -6,6 +6,7 @@ import matplotlib
 matplotlib.use("Agg")  # sem interface grafica: so gera arquivos
 import matplotlib.pyplot as plt
 from idf import aviso_gev_serie_curta
+from memoria import para_pdf
 
 
 def salvar_grafico_idf(df_idf, duracao, caminho):
@@ -94,7 +95,7 @@ def _construir_pdf(dados_relatorio):
     # --- Secao 1: Curvas IDF ---
     if 'idf' in dados_relatorio:
         dados_idf = dados_relatorio['idf']
-        pdf.chapter_title(f"1. Curvas IDF (Duração: {dados_idf['duracao']} horas)")
+        pdf.chapter_title(f"Curvas IDF (Duração: {dados_idf['duracao']} horas)")
         
         if dados_idf.get('fig_path'):
             pdf.image(dados_idf['fig_path'], x=10, y=None, w=190)
@@ -157,23 +158,43 @@ def _construir_pdf(dados_relatorio):
             if selecao:
                 aviso = aviso_gev_serie_curta(len(selecao.get('anos_usados', [])), params, simbolo_xi="xi")
                 if aviso:
-                    pdf.chapter_body("Aviso: " + aviso)
-    
-    pdf.add_page()
-    
+                    pdf.chapter_body(para_pdf("Aviso: " + aviso))
+        pdf.add_page()
+
+    # --- Equacao de chuvas intensas ---
+    eq = dados_relatorio.get('equacao')
+    if eq:
+        pdf.chapter_title("Equação de Chuvas Intensas")
+        texto_eq = (
+            f"i = K . TR^a / (t + b)^c   (i em mm/h, TR em anos, t em minutos)\n"
+            f"  - K = {eq['K']:.3f};  a = {eq['a']:.4f};  b = {eq['b']:.3f} min;  c = {eq['c']:.4f}\n"
+            f"  - Origem: {eq.get('origem', '')}\n"
+            f"  - Validade: durações de {eq['t_min']:g} a {eq['t_max']:g} min"
+        )
+        if eq.get('tr_min'):
+            texto_eq += f" e TR de {eq['tr_min']:g} a {eq['tr_max']:g} anos"
+        if eq.get('R2') is not None:
+            texto_eq += (f"\n  - R² (em ln i): {eq['R2']:.4f}; maior desvio em relação às curvas IDF: "
+                         f"{eq['erro_rel_max'] * 100:.1f}%")
+        pdf.chapter_body(para_pdf(texto_eq))
+
     # --- Secao 2: Parametros de Projeto ---
-    pdf.chapter_title("2. Parâmetros de Projeto")
+    pdf.chapter_title("Parâmetros de Projeto")
     texto_params = ""
     if 'chuva_projeto' in dados_relatorio and dados_relatorio['chuva_projeto'].get('intensidade') is not None:
         dados = dados_relatorio['chuva_projeto']
         texto_params += (
             f"Chuva de Projeto:\n"
             f"  - Intensidade (i): {dados['intensidade']:.2f} mm/h\n"
-            f"  - Chuva Total (P): {dados['chuva_total']:.2f} mm\n\n"
+            f"  - Chuva Total (P): {dados['chuva_total']:.2f} mm\n"
         )
+        if dados.get('tr') is not None:
+            texto_params += f"  - Período de retorno: {dados['tr']} anos; duração: {dados['duracao_min']:.1f} min\n"
+        texto_params += "\n"
     if 'tc' in dados_relatorio and dados_relatorio['tc'].get('tc_min') is not None:
         dados = dados_relatorio['tc']
-        texto_params += f"Tempo de Concentração (Tc): {dados['tc_min']:.2f} minutos\n\n"
+        metodo = f" ({dados['metodo']})" if dados.get('metodo') else ""
+        texto_params += f"Tempo de Concentração (Tc){metodo}: {dados['tc_min']:.2f} minutos\n\n"
     if 'vazao' in dados_relatorio and dados_relatorio['vazao'].get('q_projeto') is not None:
         dados = dados_relatorio['vazao']
         texto_params += (
@@ -185,7 +206,7 @@ def _construir_pdf(dados_relatorio):
     pdf.chapter_body(texto_params or "Nenhum parâmetro de projeto foi calculado.")
 
     # --- Secao 3: Dimensionamento Hidraulico ---
-    pdf.chapter_title("3. Dimensionamento Hidráulico")
+    pdf.chapter_title("Dimensionamento Hidráulico")
     texto_hidraulico = ""
     
     
@@ -222,6 +243,23 @@ def _construir_pdf(dados_relatorio):
         )
     
     pdf.chapter_body(texto_hidraulico or "Nenhum dimensionamento hidráulico foi realizado.")
+
+    # --- Hietograma de projeto ---
+    hiet = dados_relatorio.get('hietograma')
+    if hiet is not None and len(hiet):
+        pdf.add_page()
+        pdf.chapter_title("Hietograma de Projeto (Blocos Alternados)")
+        pdf.create_table(hiet.round(2), f"Altura total: {hiet['Altura (mm)'].sum():.1f} mm")
+
+    # --- Memoria de calculo ---
+    memoria = dados_relatorio.get('memoria') or {}
+    if memoria:
+        pdf.add_page()
+        pdf.chapter_title("Memória de Cálculo")
+        for etapa, linhas in memoria.items():
+            pdf.set_font('Arial', 'B', 11)
+            pdf.multi_cell(0, 7, para_pdf(etapa), new_x="LMARGIN", new_y="NEXT")
+            pdf.chapter_body(para_pdf("\n".join(linhas)))
 
     return pdf
 

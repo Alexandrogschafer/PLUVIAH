@@ -406,3 +406,28 @@ def test_gev_nao_diverge_com_maximas_reais_de_6h():
     assert -0.5 < params_gev["xi"] < 0.5
     p100 = df_idf["GEV_6h (mm)"].iloc[-1]
     assert max(maximas) < p100 < 400
+
+
+# --- Gráfico de probabilidade e faixa de confiança ---
+
+from idf import posicoes_de_plotagem, faixa_de_confianca, ajustar_distribuicao, quantil
+
+
+def test_posicoes_de_plotagem_weibull():
+    """n = 4: o maior valor tem TR = (4+1)/1 = 5 anos e o menor TR = 5/4 = 1,25 anos."""
+    pos = posicoes_de_plotagem([10, 40, 20, 30])
+    assert list(pos["Precipitação (mm)"]) == [40, 30, 20, 10]
+    assert pos["TR empírico (anos)"].iloc[0] == pytest.approx(5.0)
+    assert pos["TR empírico (anos)"].iloc[-1] == pytest.approx(1.25)
+
+
+def test_faixa_de_confianca_contem_o_quantil_e_abre_com_o_tr():
+    maximas = [37.8, 76.0, 76.2, 51.0, 51.8, 55.4, 68.6, 95.8, 105.6, 97.0, 52.0, 152.6,
+               66.2, 75.4, 68.6, 58.4]
+    trs = [2, 10, 100]
+    params = ajustar_distribuicao("Gumbel", maximas)
+    inf, sup = faixa_de_confianca("Gumbel", maximas, trs, n_boot=100)
+    for k, tr in enumerate(trs):
+        assert inf[k] < quantil("Gumbel", params, tr) < sup[k]
+    larguras = sup - inf
+    assert larguras[0] < larguras[1] < larguras[2]

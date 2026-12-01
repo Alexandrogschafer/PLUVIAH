@@ -41,3 +41,15 @@ MATERIAIS_MANNING = {
     "Vegetação densa": 0.070,
     "Outro (personalizado)": 0.015,
 }
+
+# Coeficientes de desagregação de chuvas diárias (DAEE/CETESB, 1980): razão entre a altura
+# de chuva de uma duração e a de outra. Só as razões de 30 min a 24 h, em que as fontes
+# consultadas concordam; abaixo de 30 min as fontes divergem quanto à duração de referência.
+COEF_24H_1DIA = 1.14          # chuva de 24 h / chuva de 1 dia (leitura de pluviômetro)
+COEF_SOBRE_24H = {            # chuva de D horas / chuva de 24 h
+    12: 0.85, 10: 0.82, 8: 0.78, 6: 0.72, 1: 0.42,
+}
+COEF_30MIN_1H = 0.74          # chuva de 30 min / chuva de 1 h
+DURACOES_SERIE_HORARIA_H = [1, 2, 3, 6, 12, 24]
+DURACOES_DESAGREGACAO_H = [0.5, 1, 6, 8, 10, 12, 24]
+TRS_PADRAO = [2, 5, 10, 25, 50, 100]

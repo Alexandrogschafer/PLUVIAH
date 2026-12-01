@@ -106,3 +106,42 @@ Para cada distribuição ajustada (Gumbel, Log-Pearson III e GEV) o PLUVIAH apre
 
 **Mudança em relação à v1.0.0.** A v1.0.0 apresentava apenas o K-S de Gumbel, com o p-valor tabelado (parâmetros tratados como conhecidos). Os p-valores da v1.1.0 são calculados pelo procedimento acima e, por isso, diferem dos da v1.0.0 para a mesma série.
 
+
+## Séries diárias e desagregação
+
+Pluviômetros registram a chuva de 1 dia (das 7 h às 7 h), e a maior parte das séries longas do Brasil é desse tipo. Para obter chuvas de menor duração, o PLUVIAH multiplica a máxima anual de 1 dia pelos coeficientes de desagregação do DAEE/CETESB (1980):
+
+| Relação | Coeficiente |
+|---|---|
+| 24 h / 1 dia | 1,14 |
+| 12 h / 24 h | 0,85 |
+| 10 h / 24 h | 0,82 |
+| 8 h / 24 h | 0,78 |
+| 6 h / 24 h | 0,72 |
+| 1 h / 24 h | 0,42 |
+| 30 min / 1 h | 0,74 |
+
+Os coeficientes são médias obtidas em estações brasileiras e podem não representar o local. Quando houver uma série horária próxima, compare: em Bagé, a intensidade de 1 h e TR = 10 anos estimada pela série diária desagregada (estação 83980) foi cerca de 50% maior que a estimada diretamente pela série horária (estação A827).
+
+## Equação de chuvas intensas
+
+`i = K · TR^a / (t + b)^c`, com i em mm/h, TR em anos e t em minutos.
+
+O PLUVIAH calcula, com a distribuição escolhida, a intensidade de cada duração disponível (1, 2, 3, 6, 12 e 24 h para séries horárias; 30 min a 24 h para séries diárias) e de cada TR (2, 5, 10, 25, 50 e 100 anos). Para um valor fixo de b, `ln i = ln K + a·ln TR − c·ln(t + b)` é linear e K, a e c saem por mínimos quadrados; b é escolhido entre 0 e 120 min pelo menor resíduo. O painel informa o R² (em ln i) e o maior desvio relativo entre a equação e as curvas.
+
+A equação só vale na faixa de durações e TR em que foi ajustada. Uma série horária não informa sobre chuvas de menos de 1 h: com tempos de concentração curtos, a intensidade é extrapolada, e o painel avisa.
+
+## Gráfico de probabilidade e faixa de confiança
+
+As máximas anuais são ordenadas da maior para a menor; a de ordem m recebe o período de retorno empírico de Weibull, `TR = (n + 1) / m`. Uma distribuição adequada passa perto dos pontos, sobretudo dos maiores.
+
+A faixa de confiança de 90% é obtida por bootstrap paramétrico: 200 séries do mesmo tamanho são simuladas com a distribuição ajustada, a distribuição é reajustada a cada uma e tomam-se os percentis 5% e 95% de cada quantil. A faixa mostra a incerteza devida só ao tamanho da amostra.
+
+## Hietograma pelo método dos blocos alternados
+
+Para a duração total D e o intervalo Δt, calcula-se pela equação a altura acumulada `P(k·Δt) = i(TR, k·Δt) · k·Δt / 60`, k = 1, ..., D/Δt. Os incrementos `P(k·Δt) − P((k−1)·Δt)` são ordenados: o maior vai para o bloco central e os demais, em ordem decrescente, alternadamente à direita e à esquerda (Chow, Maidment e Mays, 1988).
+
+## Referências desta seção
+
+- CHOW, V. T.; MAIDMENT, D. R.; MAYS, L. W. *Applied Hydrology*. New York: McGraw-Hill, 1988.
+- DAEE/CETESB. *Drenagem urbana: manual de projeto*. São Paulo: DAEE/CETESB, 1980.

@@ -26,8 +26,17 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos cinco pontos abaix
 - Cobertura de cada ano (% de horas com dado) e critério de cobertura mínima para o ajuste IDF, com a lista de anos usados e excluídos no painel e no relatório PDF.
 - Aviso quando a GEV é ajustada com menos de 30 anos (parâmetro de forma pouco confiável), no painel e no relatório PDF.
 - Nota na aba de Giandotti: método para bacias maiores, incluído para comparação didática.
+- **Equação de chuvas intensas** (nova aba "Equação IDF"): ajuste de `i = K·TR^a/(t+b)^c` às curvas IDF de todas as durações da série (mínimos quadrados em escala logarítmica, com R² e maior desvio em relação às curvas), ou entrada direta dos parâmetros de uma equação publicada — o que permite usar o PLUVIAH sem série de chuva.
+- **Chuva de projeto pela equação**, com duração igual ao tempo de concentração por padrão e aviso quando a duração sai da faixa de validade da equação. O cálculo pela distribuição ajustada continua disponível.
+- **Séries diárias** (pluviômetros, arquivo do BDMEP): leitura direta e desagregação da máxima de 1 dia pelos coeficientes do DAEE/CETESB (1980) para 24 h, 12 h, 10 h, 8 h, 6 h, 1 h e 30 min. A leitura passa a aceitar também o CSV anual das estações automáticas do INMET sem tratamento.
+- **Gráfico de probabilidade** na aba "Curvas IDF": máximas anuais com o período de retorno empírico de Weibull e as três distribuições ajustadas, com faixa de confiança de 90% opcional por bootstrap paramétrico.
+- **Hietograma de projeto** pelo método dos blocos alternados (nova aba), a partir da equação de chuvas intensas.
+- **Comparação de cenários** (nova aba): varia TR, C, n ou S e mostra o efeito sobre intensidade, vazão, diâmetro adotado e y/D.
+- **Memória de cálculo** em cada etapa (chuva de projeto, tempo de concentração, vazão, conduto, canal, hietograma), com as fórmulas e os números substituídos, no painel e no relatório PDF.
+- **Explicação de cada etapa** ("Entenda esta etapa"), para quem estuda o assunto por conta própria.
+- **Exportação** das tabelas (máximas anuais, cobertura, IDF, posições de plotagem, comparação equação × curvas, hietograma, cenários) em CSV (padrão brasileiro) e Excel (nova dependência: `openpyxl>=3.1`).
 - Manual (`docs/manual.md`): método de Giandotti e sua correção, faixas de aplicabilidade e procedimento dos testes de aderência.
-- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 87 testes).
+- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 105 testes).
 
 ### Alterado
 
@@ -36,8 +45,10 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos cinco pontos abaix
 - `calculate_idf_curves` retorna oito valores (antes seis), com os parâmetros da GEV ao final.
 - `dimensionar_conduto_circular` tem nova assinatura: recebe a série de diâmetros, o diâmetro mínimo e o critério de enchimento, e retorna o diâmetro nominal em milímetros.
 - Dependência mínima: `scipy>=1.15`.
-- Tema claro (fundo branco) no painel e nos gráficos, em `pluviah/.streamlit/config.toml` e no CSS do `dashboard.py`.
+- Tema claro (fundo branco) no painel e nos gráficos, em `.streamlit/config.toml` (na raiz do repositório) e no CSS do `dashboard.py`.
 - O gráfico das curvas IDF no relatório PDF passa a ser gerado com Matplotlib (nova dependência: `matplotlib>=3.8`).
+- O menu lateral fica visível desde o início, e as abas seguem a ordem do projeto: Visão Geral, Curvas IDF, Equação IDF, Tempo de Concentração, Chuva de Projeto, Hietograma, Vazão de Projeto, Condutos Circulares, Canais Abertos, Cenários e Relatório PDF.
+- O relatório PDF pode ser gerado sem curvas IDF (por exemplo, com uma equação digitada) e inclui a equação de chuvas intensas, o hietograma e a memória de cálculo.
 
 ### Corrigido
 

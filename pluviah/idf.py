@@ -200,3 +200,92 @@ def calcular_chuva_projeto(tr, metodo, gumbel_params, lp3_params, gev_params=Non
         return genextreme.ppf(1 - 1 / float(tr), -xi, loc=loc, scale=scale)
 
     raise ValueError(f"Metodo de calculo '{metodo}' invalido.")
+
+
+# =============================================================================
+# Funções de apoio ao ensino: ajuste isolado, posições de plotagem e incerteza
+# =============================================================================
+DISTRIBUICOES = ("Gumbel", "Log-Pearson III", "GEV")
+
+
+def ajustar_distribuicao(nome, dados):
+    """
+    Ajusta uma distribuição às máximas anuais, pelo mesmo método de calculate_idf_curves,
+    e devolve os parâmetros no formato aceito por calcular_chuva_projeto:
+    Gumbel (mu, beta); Log-Pearson III (média, desvio-padrão, assimetria de log10 P);
+    GEV (xi, loc, scale).
+    """
+    dados = np.asarray(dados, dtype=float)
+    mu_g, beta_g = gumbel_r.fit(dados)
+    if nome == "Gumbel":
+        return (mu_g, beta_g)
+    if nome == "Log-Pearson III":
+        dados_log = np.log10(dados[dados > 0])
+        return (np.mean(dados_log), np.std(dados_log, ddof=1), pd.Series(dados_log).skew())
+    if nome == "GEV":
+        c, loc, scale = _ajustar_gev(dados, mu_g, beta_g)
+        return (-c, loc, scale)
+    raise ValueError(f"Distribuição '{nome}' inválida.")
+
+
+def quantil(nome, params, tr):
+    """Precipitação (mm) de período de retorno tr para a distribuição e os parâmetros dados."""
+    return calcular_chuva_projeto(
+        tr, nome,
+        gumbel_params=params if nome == "Gumbel" else None,
+        lp3_params=params if nome == "Log-Pearson III" else None,
+        gev_params=params if nome == "GEV" else None,
+    )
+
+
+def posicoes_de_plotagem(maximas):
+    """
+    Máximas anuais em ordem decrescente com o período de retorno empírico pela fórmula
+    de Weibull, TR = (n + 1) / m, em que m é a ordem (1 = maior valor) e n o número de anos.
+    É o que se marca no papel de probabilidade para comparar com a distribuição ajustada.
+    """
+    valores = np.sort(np.asarray(maximas, dtype=float))[::-1]
+    n = len(valores)
+    m = np.arange(1, n + 1)
+    tr = (n + 1) / m
+    return pd.DataFrame({
+        "Ordem (m)": m,
+        "Precipitação (mm)": valores,
+        "Probabilidade de excedência": m / (n + 1),
+        "TR empírico (anos)": tr,
+    })
+
+
+def faixa_de_confianca(nome, dados, trs, nivel=0.90, n_boot=200, semente=SEMENTE_ADERENCIA):
+    """
+    Faixa de confiança dos quantis por bootstrap paramétrico: simula n_boot amostras do
+    mesmo tamanho a partir da distribuição ajustada, reajusta cada uma pelo mesmo método
+    e toma os percentis (1 - nivel)/2 e (1 + nivel)/2 dos quantis obtidos.
+    Mostra quanto o quantil de cada TR poderia variar só pelo tamanho da amostra.
+    Retorna (inferior, superior) como arrays alinhados a trs.
+    """
+    dados = np.asarray(dados, dtype=float)
+    n = len(dados)
+    params = ajustar_distribuicao(nome, dados)
+    rng = np.random.default_rng(semente)
+    if nome == "Gumbel":
+        amostras = gumbel_r.rvs(loc=params[0], scale=params[1], size=(n_boot, n), random_state=rng)
+    elif nome == "Log-Pearson III":
+        m, s, g = params
+        amostras = 10 ** pearson3.rvs(g, loc=m, scale=s, size=(n_boot, n), random_state=rng)
+    else:
+        xi, loc, scale = params
+        amostras = genextreme.rvs(-xi, loc=loc, scale=scale, size=(n_boot, n), random_state=rng)
+
+    quantis = []
+    for amostra in amostras:
+        try:
+            p = ajustar_distribuicao(nome, amostra)
+            q = [quantil(nome, p, tr) for tr in trs]
+            if np.all(np.isfinite(q)):
+                quantis.append(q)
+        except Exception:
+            continue
+    quantis = np.array(quantis)
+    alfa = (1 - nivel) / 2
+    return np.quantile(quantis, alfa, axis=0), np.quantile(quantis, 1 - alfa, axis=0)
