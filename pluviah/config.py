@@ -50,6 +50,10 @@ COEF_SOBRE_24H = {            # chuva de D horas / chuva de 24 h
     12: 0.85, 10: 0.82, 8: 0.78, 6: 0.72, 1: 0.42,
 }
 COEF_30MIN_1H = 0.74          # chuva de 30 min / chuva de 1 h
-DURACOES_SERIE_HORARIA_H = [1, 2, 3, 6, 12, 24]
+DURACOES_SERIE_HORARIA_H = [0.5, 1, 2, 3, 6, 12, 24]   # 30 min = máxima de 1 h × COEF_30MIN_1H
+# Máximas de séries horárias por hora de relógio subestimam as máximas em janela contínua;
+# o fator de Weiss (1964), n/(n − 1/8), com n = número de intervalos de registro na duração,
+# corrige isso (1,143 para 1 intervalo; 1,005 para 24). Ligado por padrão, desligável no painel.
+CORRIGIR_INTERVALO_FIXO = True
 DURACOES_DESAGREGACAO_H = [0.5, 1, 6, 8, 10, 12, 24]
 TRS_PADRAO = [2, 5, 10, 25, 50, 100]

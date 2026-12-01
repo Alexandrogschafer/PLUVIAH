@@ -107,6 +107,22 @@ Para cada distribuição ajustada (Gumbel, Log-Pearson III e GEV) o PLUVIAH apre
 **Mudança em relação à v1.0.0.** A v1.0.0 apresentava apenas o K-S de Gumbel, com o p-valor tabelado (parâmetros tratados como conhecidos). Os p-valores da v1.1.0 são calculados pelo procedimento acima e, por isso, diferem dos da v1.0.0 para a mesma série.
 
 
+## Correção de intervalo fixo (séries horárias)
+
+Uma série horária registra totais por hora de relógio (das 14 h às 15 h, por exemplo). A chuva mais intensa raramente começa na hora cheia, e a maior soma de horas de relógio subestima a maior chuva em uma janela contínua da mesma duração. Por padrão, o PLUVIAH multiplica as máximas anuais de séries horárias pelo fator de Weiss (1964):
+
+`fator = n / (n − 1/8)`
+
+em que n é o número de intervalos de registro contidos na duração (n = 1 em 1 h numa série horária).
+
+| Duração | 1 h | 2 h | 3 h | 6 h | 12 h | 24 h |
+|---|---|---|---|---|---|---|
+| Fator | 1,143 | 1,067 | 1,043 | 1,021 | 1,010 | 1,005 |
+
+A correção pode ser desligada na barra lateral ("Corrigir máximas de intervalo fixo"). Ela multiplica as máximas por uma constante e não altera os p-valores dos testes de aderência. Em séries diárias, o papel equivalente é o do coeficiente 24 h/1 dia (1,14).
+
+Uma série horária não informa sobre durações menores que 1 h. A máxima de 30 min é obtida multiplicando a máxima de 1 h, já corrigida, pela razão 30 min/1 h = 0,74 (DAEE/CETESB, 1980). Abaixo de 30 min, o PLUVIAH não estima chuvas a partir de séries horárias.
+
 ## Séries diárias e desagregação
 
 Pluviômetros registram a chuva de 1 dia (das 7 h às 7 h), e a maior parte das séries longas do Brasil é desse tipo. Para obter chuvas de menor duração, o PLUVIAH multiplica a máxima anual de 1 dia pelos coeficientes de desagregação do DAEE/CETESB (1980):
@@ -127,9 +143,9 @@ Os coeficientes são médias obtidas em estações brasileiras e podem não repr
 
 `i = K · TR^a / (t + b)^c`, com i em mm/h, TR em anos e t em minutos.
 
-O PLUVIAH calcula, com a distribuição escolhida, a intensidade de cada duração disponível (1, 2, 3, 6, 12 e 24 h para séries horárias; 30 min a 24 h para séries diárias) e de cada TR (2, 5, 10, 25, 50 e 100 anos). Para um valor fixo de b, `ln i = ln K + a·ln TR − c·ln(t + b)` é linear e K, a e c saem por mínimos quadrados; b é escolhido entre 0 e 120 min pelo menor resíduo. O painel informa o R² (em ln i) e o maior desvio relativo entre a equação e as curvas.
+O PLUVIAH calcula, com a distribuição escolhida, a intensidade de cada duração disponível (30 min a 24 h, tanto para séries horárias quanto para diárias) e de cada TR (2, 5, 10, 25, 50 e 100 anos). Para um valor fixo de b, `ln i = ln K + a·ln TR − c·ln(t + b)` é linear e K, a e c saem por mínimos quadrados; b é escolhido entre 0 e 120 min pelo menor resíduo. O painel informa o R² (em ln i) e o maior desvio relativo entre a equação e as curvas.
 
-A equação só vale na faixa de durações e TR em que foi ajustada. Uma série horária não informa sobre chuvas de menos de 1 h: com tempos de concentração curtos, a intensidade é extrapolada, e o painel avisa.
+A equação só vale na faixa de durações e TR em que foi ajustada (de 30 min a 24 h). Com tempos de concentração menores que 30 min, a intensidade é extrapolada, e o painel avisa.
 
 ## Gráfico de probabilidade e faixa de confiança
 

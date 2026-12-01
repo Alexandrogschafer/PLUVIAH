@@ -70,3 +70,23 @@ def test_tabela_idf_com_serie_horaria_sintetica():
     i = tab.pivot(index="TR (anos)", columns="Duração (min)", values="i (mm/h)")
     assert (np.diff(i.to_numpy(), axis=1) < 0).all()
     assert (np.diff(i.to_numpy(), axis=0) > 0).all()
+
+
+def test_fator_de_weiss():
+    from chuvas_intensas import fator_intervalo_fixo
+    assert fator_intervalo_fixo(1) == pytest.approx(8 / 7)
+    assert fator_intervalo_fixo(24) == pytest.approx(24 / 23.875)
+
+
+def test_correcao_de_intervalo_fixo_e_30_min_em_serie_horaria():
+    from chuvas_intensas import maximas_anuais
+    idx = pd.date_range("2020-01-01", periods=48, freq="h")
+    chuva = np.zeros(48)
+    chuva[10] = 20.0
+    df = pd.DataFrame({"precipitacao": chuva}, index=idx)
+    bruta = maximas_anuais(df, 1, corrigir_intervalo=False)
+    corrigida = maximas_anuais(df, 1, corrigir_intervalo=True)
+    assert bruta.iloc[0] == pytest.approx(20.0)
+    assert corrigida.iloc[0] == pytest.approx(20.0 * 8 / 7)
+    assert maximas_anuais(df, 0.5, corrigir_intervalo=True).iloc[0] == pytest.approx(20.0 * 8 / 7 * 0.74)
+    assert maximas_anuais(df, 24, corrigir_intervalo=True).iloc[0] == pytest.approx(20.0 * 24 / 23.875)

@@ -110,6 +110,9 @@ def _construir_pdf(dados_relatorio):
             texto_selecao += f"; cobertura mínima exigida: {selecao.get('cobertura_minima', 0):.0f}% de horas com dado."
             if excluidos:
                 texto_selecao += "\nAnos excluídos por cobertura insuficiente: " + ", ".join(str(a) for a in excluidos) + "."
+            if selecao.get('fator_intervalo', 1.0) != 1.0:
+                texto_selecao += (f"\nMáximas multiplicadas pelo fator de intervalo fixo {selecao['fator_intervalo']:.3f} "
+                                  "(Weiss, 1964).")
             pdf.chapter_body(texto_selecao)
 
         if dados_idf.get('df_idf') is not None:

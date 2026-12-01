@@ -14,7 +14,7 @@ from streamlit_option_menu import option_menu
 from data_handler import load_data, serie_diaria
 from idf import (calculate_idf_curves, calcular_chuva_projeto, cobertura_anual, aviso_gev_serie_curta,
                  DISTRIBUICOES, ajustar_distribuicao, quantil, posicoes_de_plotagem, faixa_de_confianca)
-from chuvas_intensas import (duracoes_disponiveis, maximas_anuais, selecionar_maximas, tabela_idf,
+from chuvas_intensas import (duracoes_disponiveis, fator_da_serie, maximas_anuais, selecionar_maximas, tabela_idf,
                              ajustar_equacao_idf, intensidade_equacao, hietograma_blocos_alternados)
 from tc import (
     calcular_tc_kirpich, calcular_tc_giandotti, verificar_faixa_kirpich, verificar_faixa_giandotti
@@ -89,10 +89,10 @@ def cached_load_data(uploaded_file):
     return load_data(uploaded_file)
 
 @st.cache_data
-def cached_maximas_anuais(df, duration):
+def cached_maximas_anuais(df, duration, corrigir):
     # df sem sublinhado: o cache precisa considerar a serie, senao um CSV novo
     # na mesma sessao devolveria as maximas do arquivo anterior.
-    return maximas_anuais(df, duration)
+    return maximas_anuais(df, duration, corrigir)
 
 @st.cache_data
 def cached_cobertura(df):
@@ -107,8 +107,8 @@ def cached_faixa(nome, dados, trs):
     return faixa_de_confianca(nome, list(dados), list(trs))
 
 @st.cache_data
-def cached_tabela_idf(df, distribuicao, cobertura_minima):
-    return tabela_idf(df, distribuicao, cobertura_minima)
+def cached_tabela_idf(df, distribuicao, cobertura_minima, corrigir):
+    return tabela_idf(df, distribuicao, cobertura_minima, corrigir_intervalo=corrigir)
 
 
 def explicar(texto):
@@ -141,6 +141,11 @@ def tem_serie():
 
 def eq_atual():
     return st.session_state.get("equacao_idf")
+
+
+def corrigir():
+    """Se as máximas de séries horárias recebem o fator de intervalo fixo (caixa na barra lateral)."""
+    return st.session_state.get("corrigir_intervalo", True)
 
 
 # ==============================================================================
@@ -176,6 +181,14 @@ with st.sidebar:
             "nav-link-selected": {"background-color": "var(--primary-color)", "color": "#FFFFFF", "font-weight": "600"},
         }
     )
+    if tem_serie() and not serie_diaria(st.session_state.df):
+        st.divider()
+        st.checkbox(
+            "Corrigir máximas de intervalo fixo (Weiss, 1964)", value=True, key="corrigir_intervalo",
+            help="Totais por hora de relógio subestimam a máxima em uma janela contínua: a chuva mais intensa "
+                 "raramente começa na hora cheia. O fator n/(n − 1/8), com n = número de horas da duração, corrige "
+                 "isso (×1,14 em 1 h; ×1,005 em 24 h). Desmarque para usar as máximas sem correção."
+        )
 
 # --- ABA: VISÃO GERAL ---
 if pagina_selecionada == "Visão Geral":
@@ -252,7 +265,7 @@ if pagina_selecionada == "Visão Geral":
         duracao_max = st.selectbox("Selecione a duração para análise:", duracoes_disponiveis(df),
                                    format_func=fmt_duracao, key='duracao_maximas')
         with st.spinner(f"Calculando máximas para {fmt_duracao(duracao_max)}..."):
-            maximas = cached_maximas_anuais(df, duracao_max)
+            maximas = cached_maximas_anuais(df, duracao_max, corrigir())
             cobertura = cached_cobertura(df)
 
         if maximas.empty:
@@ -302,13 +315,17 @@ elif pagina_selecionada == "Curvas IDF":
         if serie_diaria(df):
             st.caption("Série diária: a cobertura é o percentual de dias com dado, e as máximas das durações "
                        "menores que 24 h vêm da desagregação da máxima de 1 dia (DAEE/CETESB, 1980).")
+        else:
+            st.caption(("Máximas corrigidas pelo fator de intervalo fixo de Weiss (1964) — opção na barra lateral. "
+                        if corrigir() else "Máximas sem correção de intervalo fixo. ")
+                       + "A duração de 0,5 h vem da máxima de 1 h multiplicada por 0,74 (DAEE/CETESB, 1980).")
 
         if st.button("Calcular Curvas IDF e Ajuste Estatístico"):
             trs = np.array(TRS_PADRAO)
             with st.spinner(f"Ajustando curvas para {fmt_duracao(duracao_idf)} e calculando os testes de aderência por Monte Carlo (pode levar até 1 minuto)..."):
-                series_todas = cached_maximas_anuais(df, duracao_idf)
+                series_todas = cached_maximas_anuais(df, duracao_idf, corrigir())
                 cobertura = cached_cobertura(df)
-                series_maximas, series_excluidas = selecionar_maximas(df, duracao_idf, cobertura_minima)
+                series_maximas, series_excluidas = selecionar_maximas(df, duracao_idf, cobertura_minima, corrigir())
                 results = cached_calculate_idf_curves(series_maximas, duracao_idf, trs)
                 st.session_state['idf_results'] = results
                 st.session_state['duracao_idf_calculada'] = duracao_idf
@@ -317,6 +334,8 @@ elif pagina_selecionada == "Curvas IDF":
                     "anos_usados": [int(a) for a in series_maximas.index],
                     "anos_excluidos": [int(a) for a in series_excluidas.index],
                     "maximas_usadas": series_maximas,
+                    "fator_intervalo": fator_da_serie(df, max(duracao_idf, 1), corrigir()),
+                    "diaria": serie_diaria(df),
                     "tabela": pd.DataFrame({
                         "Ano": series_todas.index.astype(int),
                         "Cobertura (%)": cobertura.reindex(series_todas.index).round(1).values,
@@ -340,6 +359,9 @@ elif pagina_selecionada == "Curvas IDF":
                               + ", ".join(str(a) for a in excluidos) + ".")
                 else:
                     texto += f"Nenhum ano abaixo de {selecao['cobertura_minima']:.0f}% de cobertura."
+                if selecao.get("fator_intervalo", 1.0) != 1.0:
+                    texto += (f" Máximas multiplicadas pelo fator de intervalo fixo {selecao['fator_intervalo']:.3f} "
+                              "(Weiss, 1964)" + (" e por 0,74 (30 min/1 h)." if duracao_calculada == 0.5 else "."))
                 st.info(texto)
                 with st.expander("Ver cobertura e máxima de cada ano"):
                     st.dataframe(selecao["tabela"].set_index("Ano"), use_container_width=True)
@@ -474,15 +496,19 @@ elif pagina_selecionada == "Equação IDF":
             dist_eq = c1.selectbox("Distribuição usada nas curvas IDF:", list(DISTRIBUICOES), key="eq_dist")
             cob_eq = c2.number_input("Cobertura mínima do ano (%):", 0.0, 100.0, float(COBERTURA_MINIMA_ANO), 5.0, key="eq_cob")
             st.caption("Durações usadas: " + ", ".join(fmt_duracao(d) for d in duracoes_disponiveis(df))
+                       + (" (máximas com correção de intervalo fixo)" if corrigir() and not serie_diaria(df) else "")
                        + "; períodos de retorno: " + ", ".join(str(t) for t in TRS_PADRAO) + " anos.")
             if st.button("Ajustar Equação"):
                 with st.spinner("Ajustando as distribuições em todas as durações e a equação..."):
-                    tab, n_anos = cached_tabela_idf(df, dist_eq, cob_eq)
+                    tab, n_anos = cached_tabela_idf(df, dist_eq, cob_eq, corrigir())
                     if tab.empty or tab["Duração (min)"].nunique() < 3:
                         st.error("Não há durações suficientes com pelo menos 5 anos válidos para ajustar a equação.")
                     else:
                         eq = ajustar_equacao_idf(tab)
-                        eq["origem"] = f"ajustada às curvas IDF ({dist_eq}) da série carregada"
+                        eq["origem"] = (f"ajustada às curvas IDF ({dist_eq}) da série carregada"
+                                        + ("" if serie_diaria(df) else
+                                           (", com correção de intervalo fixo (Weiss, 1964)" if corrigir()
+                                            else ", sem correção de intervalo fixo")))
                         eq["tabela"] = tab
                         st.session_state["equacao_idf"] = eq
     else:
@@ -1042,7 +1068,7 @@ elif pagina_selecionada == "Relatório PDF":
                 "params_gumbel": st.session_state.get('params_gumbel'),
                 "params_lp3": st.session_state.get('params_lp3'),
                 "params_gev": st.session_state.get('params_gev'),
-                "selecao_anos": {k: v for k, v in selecao.items() if k in ("cobertura_minima", "anos_usados", "anos_excluidos")} if selecao else None,
+                "selecao_anos": {k: v for k, v in selecao.items() if k in ("cobertura_minima", "anos_usados", "anos_excluidos", "fator_intervalo")} if selecao else None,
             }
 
         pdf_bytes = gerar_pdf_bytes(dados_para_relatorio)

@@ -11,8 +11,8 @@ import pandas as pd
 from scipy.optimize import minimize_scalar
 
 from config import (COEF_24H_1DIA, COEF_SOBRE_24H, COEF_30MIN_1H, DURACOES_SERIE_HORARIA_H,
-                    DURACOES_DESAGREGACAO_H, TRS_PADRAO)
-from idf import calculate_annual_maxima, cobertura_anual, selecionar_anos, ajustar_distribuicao, quantil
+                    DURACOES_DESAGREGACAO_H, TRS_PADRAO, CORRIGIR_INTERVALO_FIXO)
+from idf import _passo_horas, calculate_annual_maxima, cobertura_anual, selecionar_anos, ajustar_distribuicao, quantil
 from data_handler import serie_diaria
 
 
@@ -38,26 +38,50 @@ def duracoes_disponiveis(df):
     return DURACOES_DESAGREGACAO_H if serie_diaria(df) else DURACOES_SERIE_HORARIA_H
 
 
-def maximas_anuais(df, duracao_h):
+def fator_intervalo_fixo(n_intervalos):
     """
-    Máximas anuais para a duração, a partir de série horária (soma móvel) ou diária
-    (máxima de 1 dia multiplicada pelo coeficiente de desagregação).
+    Fator de Weiss (1964), n/(n − 1/8): razão esperada entre a máxima em janela contínua e a
+    máxima obtida de n intervalos fixos de registro (1,143 para n = 1; 1,005 para n = 24).
+    """
+    return n_intervalos / (n_intervalos - 0.125)
+
+
+def fator_da_serie(df, duracao_h, corrigir_intervalo=CORRIGIR_INTERVALO_FIXO):
+    """Fator de intervalo fixo aplicado às máximas de duracao_h de uma série horária (1 se desligado)."""
+    if not corrigir_intervalo or serie_diaria(df):
+        return 1.0
+    n = max(1, int(round(duracao_h / _passo_horas(df.index))))
+    return fator_intervalo_fixo(n)
+
+
+def maximas_anuais(df, duracao_h, corrigir_intervalo=CORRIGIR_INTERVALO_FIXO):
+    """
+    Máximas anuais para a duração.
+    - Série diária: máxima de 1 dia multiplicada pelo coeficiente de desagregação (DAEE/CETESB, 1980).
+    - Série horária: soma móvel, multiplicada pelo fator de intervalo fixo de Weiss (1964) quando
+      corrigir_intervalo é True. Durações menores que o passo da série (30 min numa série horária)
+      vêm da máxima de 1 h multiplicada por COEF_30MIN_1H.
     """
     if serie_diaria(df):
         max_1dia = calculate_annual_maxima(df, 24)
         return max_1dia * coeficiente_desagregacao(duracao_h)
-    return calculate_annual_maxima(df, duracao_h)
+    if duracao_h < _passo_horas(df.index):
+        if duracao_h != 0.5:
+            raise ValueError(f"Não há coeficiente para obter {duracao_h} h de uma série com este passo.")
+        return maximas_anuais(df, 1, corrigir_intervalo) * COEF_30MIN_1H
+    return calculate_annual_maxima(df, duracao_h) * fator_da_serie(df, duracao_h, corrigir_intervalo)
 
 
-def selecionar_maximas(df, duracao_h, cobertura_minima):
+def selecionar_maximas(df, duracao_h, cobertura_minima, corrigir_intervalo=CORRIGIR_INTERVALO_FIXO):
     """Máximas anuais usadas e excluídas pelo critério de cobertura (%)."""
-    return selecionar_anos(maximas_anuais(df, duracao_h), cobertura_anual(df), cobertura_minima)
+    return selecionar_anos(maximas_anuais(df, duracao_h, corrigir_intervalo), cobertura_anual(df), cobertura_minima)
 
 
 # -----------------------------------------------------------------------------
 # Tabela IDF de todas as durações e ajuste da equação
 # -----------------------------------------------------------------------------
-def tabela_idf(df, distribuicao, cobertura_minima, trs=TRS_PADRAO, duracoes=None):
+def tabela_idf(df, distribuicao, cobertura_minima, trs=TRS_PADRAO, duracoes=None,
+               corrigir_intervalo=CORRIGIR_INTERVALO_FIXO):
     """
     Intensidades (mm/h) estimadas pela distribuição escolhida, para cada duração e TR.
     Só o ajuste (sem testes de aderência), para ser rápido. Devolve um DataFrame com
@@ -66,7 +90,7 @@ def tabela_idf(df, distribuicao, cobertura_minima, trs=TRS_PADRAO, duracoes=None
     duracoes = duracoes or duracoes_disponiveis(df)
     linhas, n_anos = [], {}
     for d in duracoes:
-        usadas, _ = selecionar_maximas(df, d, cobertura_minima)
+        usadas, _ = selecionar_maximas(df, d, cobertura_minima, corrigir_intervalo)
         n_anos[d] = len(usadas)
         if len(usadas) < 5:
             continue
