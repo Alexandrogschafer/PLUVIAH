@@ -5,6 +5,7 @@ import streamlit as st
 import matplotlib
 matplotlib.use("Agg")  # sem interface grafica: so gera arquivos
 import matplotlib.pyplot as plt
+from idf import aviso_gev_serie_curta
 
 
 def salvar_grafico_idf(df_idf, duracao, caminho):
@@ -99,6 +100,17 @@ def _construir_pdf(dados_relatorio):
             pdf.image(dados_idf['fig_path'], x=10, y=None, w=190)
             pdf.ln(5)
             
+        selecao = dados_idf.get('selecao_anos')
+        if selecao:
+            usados, excluidos = selecao.get('anos_usados', []), selecao.get('anos_excluidos', [])
+            texto_selecao = f"Série de máximas anuais: {len(usados)} anos"
+            if usados:
+                texto_selecao += f" ({min(usados)}-{max(usados)})"
+            texto_selecao += f"; cobertura mínima exigida: {selecao.get('cobertura_minima', 0):.0f}% de horas com dado."
+            if excluidos:
+                texto_selecao += "\nAnos excluídos por cobertura insuficiente: " + ", ".join(str(a) for a in excluidos) + "."
+            pdf.chapter_body(texto_selecao)
+
         if dados_idf.get('df_idf') is not None:
             pdf.create_table(dados_idf['df_idf'], "Tabela de Precipitações e Intensidades")
 
@@ -142,6 +154,10 @@ def _construir_pdf(dados_relatorio):
                 f"({'Aceito' if params.get('ad_p', 0) > 0.05 else 'Rejeitado'} a 5% de significância)"
             )
             pdf.chapter_body(texto_gev)
+            if selecao:
+                aviso = aviso_gev_serie_curta(len(selecao.get('anos_usados', [])), params, simbolo_xi="xi")
+                if aviso:
+                    pdf.chapter_body("Aviso: " + aviso)
     
     pdf.add_page()
     

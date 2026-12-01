@@ -9,6 +9,10 @@ RHO = 1000.0  # Densidade da água (kg/m³)
 N_MC_ADERENCIA = 199     # número de amostras simuladas; o p-valor tem resolução de 1/(N+1) = 0,005
 SEMENTE_ADERENCIA = 42   # semente fixa, para resultados reprodutíveis
 
+# Seleção de anos para o ajuste das curvas IDF
+COBERTURA_MINIMA_ANO = 90.0  # % mínimo de registros (horas) com dado para o ano entrar no ajuste; ajustável no painel
+N_MIN_GEV = 30               # abaixo deste número de anos o painel avisa que a forma (ξ) da GEV é instável
+
 # Faixas de aplicabilidade dos métodos de tempo de concentração (mínimo, máximo)
 # Fonte: Kirpich (1940) e Giandotti (1934), conforme Silveira (2005), RBRH v.10, p.75-89
 KIRPICH_FAIXA_AREA_KM2 = (0.005, 0.45)

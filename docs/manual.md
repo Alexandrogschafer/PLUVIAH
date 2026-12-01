@@ -76,7 +76,11 @@ Para cada duração D (1, 2, 3, 6, 12 ou 24 h), o PLUVIAH calcula a soma móvel 
 
 Por isso, **não preencha falhas com zero** antes de carregar o arquivo. Uma falha preenchida com zero vira "hora sem chuva" e pode esconder a máxima do ano. No banco do INMET as falhas aparecem como campo vazio ou -9999; o PLUVIAH trata campo vazio e qualquer valor negativo como falha.
 
-A máxima de um ano com muitas falhas é um limite inferior da verdadeira máxima. O PLUVIAH não descarta anos automaticamente; cabe ao usuário avaliar a cobertura de cada ano antes do ajuste.
+A máxima de um ano com muitas falhas é só um limite inferior da verdadeira máxima. Por isso o PLUVIAH calcula a **cobertura** de cada ano civil (percentual de horas com dado em relação ao total de horas do ano) e, por padrão, só usa no ajuste os anos com pelo menos **90%** de cobertura. O valor fica na aba "Curvas IDF" e pode ser alterado; com 0 todos os anos entram. O painel mostra quantos anos entraram, quais foram excluídos e a tabela de cobertura e máxima de cada ano; o relatório PDF registra a mesma informação. Anos incompletos no início ou no fim da série (por exemplo, uma estação instalada em julho) ficam com cobertura baixa e são excluídos pelo mesmo critério.
+
+### GEV com séries curtas
+
+A GEV tem três parâmetros, e o de forma (ξ) é o mais difícil de estimar: com poucas máximas anuais ele varia muito de uma amostra para outra, e um ξ alto produz quantis muito grandes para períodos de retorno altos. Quando a GEV é ajustada com menos de 30 anos, o PLUVIAH exibe um aviso no painel e no relatório. O limite de 30 anos é uma referência prática adotada pelo programa (constante `N_MIN_GEV` em `config.py`), não um valor normativo. Nesses casos, compare a GEV com Gumbel e Log-Pearson III antes de adotá-la.
 
 ### Testes de aderência
 

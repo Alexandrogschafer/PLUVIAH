@@ -12,7 +12,8 @@ from streamlit_option_menu import option_menu
 
 # --- 1. IMPORTAÇÕES DA LÓGICA MODULARIZADA ---
 from data_handler import load_data
-from idf import calculate_annual_maxima, calculate_idf_curves, calcular_chuva_projeto
+from idf import (calculate_annual_maxima, calculate_idf_curves, calcular_chuva_projeto,
+                 cobertura_anual, selecionar_anos, aviso_gev_serie_curta)
 from tc import (
     calcular_tc_kirpich, calcular_tc_giandotti, verificar_faixa_kirpich, verificar_faixa_giandotti
 )
@@ -24,7 +25,8 @@ from manning import (
 )
 from relatorio import gerar_pdf_bytes, salvar_grafico_idf
 from config import (
-    MATERIAIS_MANNING, G, RHO, DIAMETROS_COMERCIAIS_CONCRETO_MM, GIANDOTTI_FAIXA_AREA_KM2, N_MC_ADERENCIA
+    MATERIAIS_MANNING, G, RHO, DIAMETROS_COMERCIAIS_CONCRETO_MM, GIANDOTTI_FAIXA_AREA_KM2, N_MC_ADERENCIA,
+    COBERTURA_MINIMA_ANO
 )
 
 
@@ -227,21 +229,55 @@ if pagina_selecionada == "Visão Geral":
 elif pagina_selecionada == "Curvas IDF":
     st.markdown("## <i class='fas fa-chart-area'></i> Curvas Intensidade-Duração-Frequência (IDF)", unsafe_allow_html=True)
     
-    duracao_idf = st.selectbox("Duração para ajuste (horas):", [1, 2, 3, 6, 12, 24], key='duracao_idf')
-    
+    col_dur, col_cob = st.columns(2)
+    duracao_idf = col_dur.selectbox("Duração para ajuste (horas):", [1, 2, 3, 6, 12, 24], key='duracao_idf')
+    cobertura_minima = col_cob.number_input(
+        "Cobertura mínima do ano (% de horas com dado):", min_value=0.0, max_value=100.0,
+        value=float(COBERTURA_MINIMA_ANO), step=5.0, key='cobertura_minima_idf',
+        help="Anos com menos registros que isso ficam fora do ajuste: a máxima de um ano com muitas "
+             "falhas é só um limite inferior da verdadeira máxima. Use 0 para usar todos os anos."
+    )
+
     if st.button("Calcular Curvas IDF e Ajuste Estatístico"):
         trs = np.array([2, 5, 10, 25, 50, 100])
         with st.spinner(f"Ajustando curvas para {duracao_idf}h e calculando os testes de aderência por Monte Carlo (pode levar até 1 minuto)..."):
-            series_maximas = cached_calculate_annual_maxima(st.session_state.df, duracao_idf)
+            series_todas = cached_calculate_annual_maxima(st.session_state.df, duracao_idf)
+            cobertura = cobertura_anual(st.session_state.df)
+            series_maximas, series_excluidas = selecionar_anos(series_todas, cobertura, cobertura_minima)
             results = cached_calculate_idf_curves(series_maximas, duracao_idf, trs)
             st.session_state['idf_results'] = results
             st.session_state['duracao_idf_calculada'] = duracao_idf
-    
+            st.session_state['idf_selecao_anos'] = {
+                "cobertura_minima": cobertura_minima,
+                "anos_usados": [int(a) for a in series_maximas.index],
+                "anos_excluidos": [int(a) for a in series_excluidas.index],
+                "tabela": pd.DataFrame({
+                    "Ano": series_todas.index.astype(int),
+                    "Cobertura (%)": cobertura.reindex(series_todas.index).round(1).values,
+                    f"Máxima {duracao_idf}h (mm)": series_todas.values,
+                    "Usado no ajuste": ["sim" if a in series_maximas.index else "não" for a in series_todas.index],
+                }),
+            }
+
     if st.session_state.get('idf_results'):
         (df_idf, params_gumbel, params_lp3, _, gumbel_params_tuple, lp3_params_tuple,
          params_gev, gev_params_tuple) = st.session_state.get('idf_results')
-        
+
         duracao_calculada = st.session_state.get('duracao_idf_calculada')
+        selecao = st.session_state.get('idf_selecao_anos')
+
+        if selecao:
+            usados, excluidos = selecao["anos_usados"], selecao["anos_excluidos"]
+            texto = (f"Ajuste com **{len(usados)} anos**"
+                     + (f" ({min(usados)}–{max(usados)})" if usados else "") + ". ")
+            if excluidos:
+                texto += (f"Anos excluídos por cobertura abaixo de {selecao['cobertura_minima']:.0f}%: "
+                          + ", ".join(str(a) for a in excluidos) + ".")
+            else:
+                texto += f"Nenhum ano abaixo de {selecao['cobertura_minima']:.0f}% de cobertura."
+            st.info(texto)
+            with st.expander("Ver cobertura e máxima de cada ano"):
+                st.dataframe(selecao["tabela"].set_index("Ano"), use_container_width=True)
 
         if df_idf is None:
             st.warning("Série curta para ajuste estatístico (mínimo de 5 anos de dados).")
@@ -318,6 +354,9 @@ elif pagina_selecionada == "Curvas IDF":
             col13.metric("Anderson-Darling (p-valor)", f"{params_gev['ad_p']:.3f}",
                          delta="Boa aderência" if params_gev['ad_p'] > 0.05 else "Aderência fraca",
                          delta_color="normal")
+            aviso_gev = aviso_gev_serie_curta(len(selecao["anos_usados"]), params_gev) if selecao else None
+            if aviso_gev:
+                st.warning(aviso_gev)
 
 # --- ABA 3: CHUVA DE PROJETO ---
 elif pagina_selecionada == "Chuva de Projeto":
@@ -627,7 +666,8 @@ elif pagina_selecionada == "Relatório PDF":
                 "duracao": st.session_state.get('duracao_idf_calculada'),
                 "params_gumbel": st.session_state.get('params_gumbel'),
                 "params_lp3": st.session_state.get('params_lp3'),
-                "params_gev": st.session_state.get('params_gev')
+                "params_gev": st.session_state.get('params_gev'),
+                "selecao_anos": st.session_state.get('idf_selecao_anos'),
             },
             "chuva_projeto": {
                 "intensidade": st.session_state.get('intensidade_proj_result'),

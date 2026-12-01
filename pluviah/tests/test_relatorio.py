@@ -32,3 +32,18 @@ def test_pdf_com_grafico_idf(tmp_path):
                      "params_gumbel": None, "params_lp3": None, "params_gev": None}}
     pdf = bytes(gerar_pdf_bytes(dados))
     assert pdf[:5] == b"%PDF-"
+
+
+def test_pdf_com_selecao_de_anos_e_aviso_gev(tmp_path):
+    """Selecao de anos e aviso da GEV (com 'xi' em texto, pois a fonte do PDF nao tem o simbolo grego)."""
+    caminho = tmp_path / "idf.png"
+    df = _df_idf()
+    salvar_grafico_idf(df, 1, str(caminho))
+    gev = {"loc": 30.0, "scale": 5.0, "xi": 0.43, "ks_p": 0.4, "ad_p": 0.7}
+    selecao = {"cobertura_minima": 90.0, "anos_usados": list(range(2007, 2024)), "anos_excluidos": [2016]}
+    selecao["anos_usados"].remove(2016)
+    dados = {"idf": {"df_idf": df, "fig_path": str(caminho), "duracao": 1,
+                     "params_gumbel": None, "params_lp3": None, "params_gev": gev,
+                     "selecao_anos": selecao}}
+    pdf = bytes(gerar_pdf_bytes(dados))
+    assert pdf[:5] == b"%PDF-"

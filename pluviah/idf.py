@@ -3,7 +3,7 @@
 import pandas as pd
 import numpy as np
 from scipy.stats import gumbel_r, pearson3, genextreme, goodness_of_fit
-from config import N_MC_ADERENCIA, SEMENTE_ADERENCIA
+from config import N_MC_ADERENCIA, SEMENTE_ADERENCIA, N_MIN_GEV
 
 def _teste_aderencia(dist, dados, params_ajustados, n_mc):
     """
@@ -51,6 +51,45 @@ def calculate_annual_maxima(df, duration):
     accumulated = janela.sum().where(janela.count() >= n_esperado)
     annual_maxima = accumulated.groupby(chuva.index.year).max().dropna()
     return annual_maxima
+
+def cobertura_anual(df):
+    """
+    Percentual de registros com dado em cada ano civil, em relacao ao total esperado
+    para o ano inteiro com o intervalo de registro da serie (em geral 1 h).
+    Anos incompletos no inicio ou no fim da serie aparecem com cobertura baixa.
+    """
+    chuva = df["precipitacao"].dropna()
+    if chuva.empty:
+        return pd.Series(dtype=float)
+    passo = pd.Timedelta(hours=_passo_horas(chuva.index))
+    contagem = chuva.groupby(chuva.index.year).count()
+    esperado = pd.Series(
+        [(pd.Timestamp(a + 1, 1, 1) - pd.Timestamp(a, 1, 1)) / passo for a in contagem.index],
+        index=contagem.index,
+    )
+    return (contagem / esperado * 100).clip(upper=100.0)
+
+def selecionar_anos(maximas, cobertura, cobertura_minima):
+    """
+    Separa as maximas anuais em (usadas, excluidas) pelo criterio de cobertura minima (%).
+    Anos sem informacao de cobertura sao excluidos.
+    """
+    cob = cobertura.reindex(maximas.index)
+    usar = cob >= cobertura_minima
+    return maximas[usar], maximas[~usar]
+
+def aviso_gev_serie_curta(n_anos, params_gev, n_min=N_MIN_GEV, simbolo_xi="ξ"):
+    """
+    Texto de aviso quando a GEV foi ajustada com menos de n_min anos (None se nao ha aviso).
+    Com series curtas a forma (xi) e mal determinada e os quantis de TR alto podem ser irreais.
+    """
+    if not params_gev or n_anos is None or n_anos >= n_min:
+        return None
+    return (
+        f"A GEV foi ajustada com {n_anos} anos (menos de {n_min}). Com séries curtas o parâmetro de "
+        f"forma ({simbolo_xi} = {params_gev['xi']:.3f}) é pouco confiável e os quantis para períodos de retorno "
+        "altos podem ficar irreais. Compare com Gumbel e Log-Pearson III antes de adotar a GEV."
+    )
 
 def calculate_idf_curves(series, duration, trs_np, n_mc=N_MC_ADERENCIA):
     """

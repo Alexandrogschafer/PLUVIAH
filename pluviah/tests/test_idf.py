@@ -348,3 +348,45 @@ def test_aderencia_gumbel_boa_vs_ma():
 
     assert params_boa["ks_p"] > 0.05 and params_boa["ad_p"] > 0.05
     assert params_ma["ks_p"] < 0.05 and params_ma["ad_p"] < 0.05
+
+
+# --- Cobertura anual, selecao de anos e aviso da GEV ---
+
+from idf import cobertura_anual, selecionar_anos, aviso_gev_serie_curta
+
+
+def test_cobertura_anual_horaria():
+    """Ano completo = 100 %; metade das horas de 2021 = cerca de 50 %."""
+    horas_2020 = pd.date_range('2020-01-01', '2020-12-31 23:00', freq='h')   # 8784 h (bissexto)
+    horas_2021 = pd.date_range('2021-01-01', '2021-07-02 11:00', freq='h')   # 4380 h de 8760
+    idx = horas_2020.append(horas_2021)
+    df = pd.DataFrame({'precipitacao': np.zeros(len(idx))}, index=idx)
+    cob = cobertura_anual(df)
+    assert cob.loc[2020] == pytest.approx(100.0)
+    assert cob.loc[2021] == pytest.approx(50.0)
+
+
+def test_cobertura_nao_conta_falhas_nan():
+    idx = pd.date_range('2020-01-01', '2020-12-31 23:00', freq='h')
+    chuva = np.zeros(len(idx))
+    chuva[: len(idx) // 4] = np.nan   # um quarto do ano sem dado
+    cob = cobertura_anual(pd.DataFrame({'precipitacao': chuva}, index=idx))
+    assert cob.loc[2020] == pytest.approx(75.0)
+
+
+def test_selecionar_anos_pelo_criterio():
+    maximas = pd.Series([30.0, 40.0, 50.0], index=[2015, 2016, 2017])
+    cobertura = pd.Series([98.0, 75.6, 90.0], index=[2015, 2016, 2017])
+    usadas, excluidas = selecionar_anos(maximas, cobertura, 90.0)
+    assert list(usadas.index) == [2015, 2017]       # 90 % exatos entra
+    assert list(excluidas.index) == [2016]
+    usadas, excluidas = selecionar_anos(maximas, cobertura, 0.0)
+    assert len(usadas) == 3 and excluidas.empty
+
+
+def test_aviso_gev_so_para_serie_curta():
+    params = {'xi': 0.428}
+    assert aviso_gev_serie_curta(16, params, n_min=30) is not None
+    assert "16 anos" in aviso_gev_serie_curta(16, params, n_min=30)
+    assert aviso_gev_serie_curta(30, params, n_min=30) is None
+    assert aviso_gev_serie_curta(16, None, n_min=30) is None

@@ -7,12 +7,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Mudanças que alteram resultados em relação à v1.0.0
 
-Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos quatro pontos abaixo.
+Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos cinco pontos abaixo.
 
 - **Tempo de concentração de Giandotti: fórmula corrigida.** A v1.0.0 usava uma fórmula incorreta, `Tc(h) = (4·A + 1,5·L) / (0,8·ΔH)`. A v1.1.0 usa `Tc(h) = (4·√A + 1,5·L) / (0,8·√H)`, com `H` = altitude média da bacia menos a cota do exutório. Para A = 10 km², L = 5 km e altura de 100 m, o resultado passa de 35,6 min para 151,1 min. No painel, os campos "cota máxima" e "cota mínima" foram substituídos por "altitude média da bacia" e "cota do exutório".
 - **Condutos circulares: diâmetros comerciais.** O diâmetro recomendado deixa de ser calculado em passos de 1 cm e passa a ser o menor diâmetro nominal da série comercial de tubos de concreto (DN 300 a DN 2000, ABNT NBR 8890) que atende à capacidade a seção cheia e ao enchimento máximo (y/D) configurado. Para Q = 0,3 m³/s, n = 0,013 e S = 0,01, o resultado passa de 0,460 m para DN 500.
 - **Condutos circulares: velocidade exibida.** A velocidade apresentada passa a ser a da vazão de projeto na seção parcialmente cheia do diâmetro adotado. Na v1.0.0 era a velocidade a seção cheia, na vazão de capacidade. No mesmo exemplo, passa de 1,82 m/s para 2,13 m/s.
 - **Testes de aderência: p-valores.** Os p-valores passam a ser calculados por Monte Carlo (199 amostras, semente fixa; resolução de 0,005), com os parâmetros reestimados em cada amostra simulada. O p-valor do teste K-S de Gumbel, único exibido na v1.0.0, era o tabelado, que trata os parâmetros como conhecidos e sai otimista; os valores da v1.1.0 diferem para a mesma série.
+- **Curvas IDF: seleção de anos por cobertura.** Por padrão, só entram no ajuste os anos com pelo menos 90% das horas com dado (valor ajustável na aba "Curvas IDF"; 0 usa todos os anos). Na v1.0.0 todos os anos entravam, inclusive os com falhas longas, cuja máxima é só um limite inferior. Séries sem falhas não mudam.
 
 ### Adicionado
 
@@ -22,9 +23,11 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos quatro pontos abai
 - Diâmetro mínimo de projeto configurável (padrão DN 300) e exibição do diâmetro teórico mínimo ao lado do diâmetro comercial adotado.
 - Aviso explícito quando nenhum diâmetro da série atende à vazão de projeto ou ao enchimento máximo.
 - Alertas de faixa de aplicabilidade para os métodos de Kirpich (área, declividade e comprimento) e Giandotti (área), conforme Silveira (2005). Os alertas não bloqueiam o cálculo. A aba de Kirpich passa a pedir a área da bacia.
+- Cobertura de cada ano (% de horas com dado) e critério de cobertura mínima para o ajuste IDF, com a lista de anos usados e excluídos no painel e no relatório PDF.
+- Aviso quando a GEV é ajustada com menos de 30 anos (parâmetro de forma pouco confiável), no painel e no relatório PDF.
 - Nota na aba de Giandotti: método para bacias maiores, incluído para comparação didática.
 - Manual (`docs/manual.md`): método de Giandotti e sua correção, faixas de aplicabilidade e procedimento dos testes de aderência.
-- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 81 testes).
+- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 86 testes).
 
 ### Alterado
 
