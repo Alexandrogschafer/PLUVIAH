@@ -30,7 +30,7 @@ pytest pluviah/tests/test_tc.py::test_kirpich_calculo_correto
 
 The full suite takes about 35 s, almost all of it in `pluviah/tests/test_idf.py` (Monte Carlo goodness-of-fit). `pytest.ini` sets `pythonpath = .` so that `tests/test_imports.py` can `import pluviah` under bare `pytest` as well as `python -m pytest`.
 
-The UI theme (light) is set in `pluviah/.streamlit/config.toml` and mirrored by the CSS variables at the top of `dashboard.py`; keep both in sync.
+The UI theme (light) is set in `.streamlit/config.toml` at the repo root (Streamlit Community Cloud only reads it there, and the app must run from the repo root) and mirrored by the CSS variables at the top of `dashboard.py`; keep both in sync.
 
 There is no lint/format config file checked in; `black`, `ruff`, `mypy` are listed as dev dependencies but have no project config, so run them with their defaults if needed.
 
