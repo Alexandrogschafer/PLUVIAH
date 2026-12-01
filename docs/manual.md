@@ -121,7 +121,7 @@ Pluviômetros registram a chuva de 1 dia (das 7 h às 7 h), e a maior parte das 
 | 1 h / 24 h | 0,42 |
 | 30 min / 1 h | 0,74 |
 
-Os coeficientes são médias obtidas em estações brasileiras e podem não representar o local. Quando houver uma série horária próxima, compare: em Bagé, a intensidade de 1 h e TR = 10 anos estimada pela série diária desagregada (estação 83980) foi cerca de 50% maior que a estimada diretamente pela série horária (estação A827).
+Os coeficientes são médias obtidas em estações brasileiras e podem não representar o local. Quando houver uma série horária próxima, compare: em Bagé, nos 15 anos de 2007 a 2023 com as duas séries válidas, a chuva de 1 h e TR = 10 anos (Gumbel) foi de 63,5 mm pela série diária desagregada (estação 83980) e de 45,4 mm pela série horária (estação A827), 40% a mais. As razões locais foram 0,37 para 1 h/24 h e 1,05 para 24 h/1 dia. Parte da diferença vem da própria série horária: a máxima por hora de relógio subestima a máxima em 60 minutos contínuos (fator de Weiss, 1964, de 1,14 para um intervalo).
 
 ## Equação de chuvas intensas
 
@@ -145,3 +145,4 @@ Para a duração total D e o intervalo Δt, calcula-se pela equação a altura a
 
 - CHOW, V. T.; MAIDMENT, D. R.; MAYS, L. W. *Applied Hydrology*. New York: McGraw-Hill, 1988.
 - DAEE/CETESB. *Drenagem urbana: manual de projeto*. São Paulo: DAEE/CETESB, 1980.
+- WEISS, L. L. Ratio of true to fixed-interval maximum rainfall. *Journal of the Hydraulics Division*, v. 90, n. 1, p. 77–82, 1964.
