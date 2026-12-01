@@ -30,5 +30,7 @@ def test_tabelas_de_referencia_coerentes():
     assert (CN_SUDERHSA[["A", "B", "C", "D"]].diff(axis=1).iloc[:, 1:] >= 0).all().all()
     assert all(lo <= rec <= hi for _, rec, lo, hi in C_SUDERHSA)
     assert all(a <= b for a, b in V_MAX_REVESTIMENTO.values())
-    assert {"Legislação federal", "Norma ABNT", "Manual técnico"} == set(NORMAS["Tipo"])
+    assert {"Legislação federal", "Norma ABNT", "Especificação DNIT", "Manual técnico", "Norma internacional",
+            "Guia internacional"} == set(NORMAS["Tipo"])
+    assert NORMAS["Documento"].is_unique
     assert not TR_RECOMENDADO["Fonte"].eq("").any()
