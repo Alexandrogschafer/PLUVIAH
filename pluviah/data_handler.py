@@ -1,3 +1,4 @@
+import gzip
 import io
 import re
 
@@ -16,6 +17,8 @@ def _ler_texto(arquivo):
             bruto = f.read()
     if isinstance(bruto, str):
         return bruto
+    if bruto[:2] == b"\x1f\x8b":        # arquivo .gz (série de exemplo do repositório)
+        bruto = gzip.decompress(bruto)
     for codificacao in ("utf-8-sig", "latin-1"):
         try:
             return bruto.decode(codificacao)

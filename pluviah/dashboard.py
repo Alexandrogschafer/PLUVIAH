@@ -19,7 +19,11 @@ from chuvas_intensas import (duracoes_disponiveis, fator_da_serie, maximas_anuai
 from tc import (
     calcular_tc_kirpich, calcular_tc_giandotti, verificar_faixa_kirpich, verificar_faixa_giandotti
 )
-from racional import calcular_vazao_racional
+from racional import calcular_vazao_racional, c_ponderado, C_REFERENCIA
+from tc_metodos import comparar_metodos, K_DNOS, N_KERBY
+from diagnosticos import grubbs_beck, mann_kendall, consistencia_entre_duracoes
+from scs import hidrograma as hidrograma_scs
+from detencao import volume_curva_envelope
 from manning import (
     dimensionar_conduto_circular, diametro_teorico_circular, geom_circular_parcial,
     q_manning_circular_cheia, geom_trapezio, manning_Q, froude, tau_medio,
@@ -111,6 +115,14 @@ def cached_tabela_idf(df, distribuicao, cobertura_minima, corrigir):
     return tabela_idf(df, distribuicao, cobertura_minima, corrigir_intervalo=corrigir)
 
 
+EXEMPLO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dados", "exemplo_A827_Bage_2007-2025.csv.gz")
+
+
+@st.cache_data
+def carregar_exemplo():
+    return load_data(EXEMPLO)
+
+
 def explicar(texto):
     """Caixa recolhível com a explicação conceitual da etapa (para quem estuda sozinho)."""
     with st.expander("Entenda esta etapa"):
@@ -165,13 +177,13 @@ with st.sidebar:
         menu_title=None,
         options=[
             "Visão Geral", "Curvas IDF", "Equação IDF", "Tempo de Concentração", "Chuva de Projeto",
-            "Hietograma", "Vazão de Projeto", "Condutos Circulares", "Canais Abertos", "Cenários",
-            "Relatório PDF"
+            "Hietograma", "Vazão de Projeto", "Hidrograma (SCS)", "Condutos Circulares", "Canais Abertos",
+            "Detenção", "Cenários", "Relatório PDF"
         ],
         icons=[
             "bar-chart-line", "moisture", "graph-up", "stopwatch", "cloud-rain-heavy",
-            "bar-chart-steps", "calculator", "arrows-angle-contract", "water", "sliders",
-            "file-earmark-pdf"
+            "bar-chart-steps", "calculator", "graph-down", "arrows-angle-contract", "water",
+            "box-seam", "sliders", "file-earmark-pdf"
         ],
         default_index=0,
         styles={
@@ -205,6 +217,10 @@ if pagina_selecionada == "Visão Geral":
             "Não tem uma série de chuva? Vá à aba **Equação IDF**, digite os parâmetros de uma equação de "
             "chuvas intensas já publicada para o seu município e siga para tempo de concentração, vazão e diâmetro."
         )
+        if os.path.exists(EXEMPLO) and st.button("Usar a série de exemplo (Bagé-RS, INMET A827, 2007–2025)"):
+            st.session_state['df'] = carregar_exemplo()
+            st.session_state['serie_nome'] = "exemplo: INMET A827, Bagé-RS, 2007–2025"
+            st.rerun()
         if uploaded_file is not None:
             try:
                 with st.spinner("Analisando seu arquivo..."):
@@ -473,6 +489,58 @@ elif pagina_selecionada == "Curvas IDF":
                         st.dataframe(pos.round(3), use_container_width=True)
                         botoes_exportar(pos.round(4), "posicoes_de_plotagem")
 
+                # --- Diagnósticos da série ---
+                if maximas_usadas is not None and len(maximas_usadas) >= 4:
+                    st.divider()
+                    st.subheader("Diagnósticos da Série de Máximas")
+                    st.caption(
+                        "**Valores atípicos** (Grubbs-Beck, Bulletin 17B, nível de 10%): um valor muito acima ou abaixo dos "
+                        "demais pode ser erro de registro ou um evento raro; confira antes de excluir. **Tendência** "
+                        "(Mann-Kendall): a análise de frequência supõe que as máximas não mudam sistematicamente ao longo "
+                        "dos anos (estacionariedade); p-valor abaixo de 0,05 indica tendência."
+                    )
+                    gb = grubbs_beck(maximas_usadas)
+                    mk = mann_kendall(maximas_usadas)
+                    c1, c2 = st.columns(2)
+                    with c1:
+                        if gb["valido"]:
+                            c1.metric("Limites de Grubbs-Beck (mm)", f"{gb['limite_baixo']:.1f} a {gb['limite_alto']:.1f}",
+                                      help=f"K_N = {gb['K_N']:.3f} para {gb['n']} anos, em escala log10.")
+                            atip = [f"{a} ({v:.1f} mm, alto)" for a, v in gb["altos"]] + [f"{a} ({v:.1f} mm, baixo)" for a, v in gb["baixos"]]
+                            if atip:
+                                st.warning("Valores atípicos: " + ", ".join(atip) + ".")
+                            else:
+                                st.success("Nenhum valor atípico.")
+                        else:
+                            st.info(gb["motivo"])
+                    with c2:
+                        c2.metric("Mann-Kendall (p-valor)", f"{mk['p']:.3f}",
+                                  delta="Sem tendência significativa" if mk["p"] >= 0.05 else "Tendência significativa",
+                                  delta_color="off" if mk["p"] >= 0.05 else "inverse")
+                        st.caption(f"Declividade de Sen: {mk['sen_mm_ano']:+.2f} mm/ano (S = {mk['S']}, Z = {mk['Z']:.2f}, {mk['n']} anos).")
+
+                # --- Consistência entre durações ---
+                st.divider()
+                st.subheader("Consistência entre Durações")
+                st.caption("A chuva de uma duração não pode ser maior que a de uma duração mais longa, para o mesmo TR. "
+                           "A verificação ajusta as três distribuições em todas as durações (sem os testes de aderência).")
+                if st.button("Verificar consistência entre durações"):
+                    with st.spinner("Ajustando as distribuições em todas as durações..."):
+                        res = {}
+                        for nome in DISTRIBUICOES:
+                            tab, _ = cached_tabela_idf(df, nome, selecao["cobertura_minima"] if selecao else COBERTURA_MINIMA_ANO, corrigir())
+                            res[nome] = consistencia_entre_duracoes(tab) if not tab.empty else None
+                        st.session_state["consistencia"] = res
+                if st.session_state.get("consistencia"):
+                    for nome, prob in st.session_state["consistencia"].items():
+                        if prob is None:
+                            st.info(f"{nome}: durações insuficientes.")
+                        elif prob.empty:
+                            st.success(f"{nome}: consistente em todas as durações e TR.")
+                        else:
+                            st.warning(f"{nome}: a precipitação diminui com a duração em {len(prob)} caso(s).")
+                            st.dataframe(prob.round(1), use_container_width=True, hide_index=True)
+
 # --- ABA: EQUAÇÃO IDF ---
 elif pagina_selecionada == "Equação IDF":
     st.markdown("## <i class='fas fa-chart-line'></i> Equação de Chuvas Intensas", unsafe_allow_html=True)
@@ -535,6 +603,11 @@ elif pagina_selecionada == "Equação IDF":
         st.latex(rf"i = \frac{{{eq['K']:.3f}\cdot TR^{{{eq['a']:.4f}}}}}{{(t + {eq['b']:.3f})^{{{eq['c']:.4f}}}}}")
         st.caption(f"Origem: {eq['origem']}. Validade: durações de {eq['t_min']:g} a {eq['t_max']:g} min"
                    + (f" e TR de {eq['tr_min']:g} a {eq['tr_max']:g} anos." if eq.get("tr_min") else "."))
+        if "tabela" in eq:
+            incons = consistencia_entre_duracoes(eq["tabela"])
+            if not incons.empty:
+                st.warning(f"As curvas IDF usadas no ajuste são inconsistentes entre durações em {len(incons)} caso(s) "
+                           "(a chuva diminui com a duração). Considere outra distribuição; veja a aba Curvas IDF.")
         if eq.get("R2") is not None:
             c1, c2 = st.columns(2)
             c1.metric("R² (em ln i)", f"{eq['R2']:.4f}")
@@ -578,7 +651,7 @@ elif pagina_selecionada == "Tempo de Concentração":
         "valem para bacias parecidas com aquelas em que foram obtidas — por isso o PLUVIAH avisa quando os dados "
         "estão fora da faixa de origem."
     )
-    metodo_tc = st.selectbox("Selecione o método de cálculo:", ["Kirpich", "Giandotti"])
+    metodo_tc = st.selectbox("Selecione o método de cálculo:", ["Kirpich", "Giandotti", "Comparar métodos (Silveira, 2005)"])
 
     if metodo_tc == "Kirpich":
         with st.container(border=True):
@@ -631,8 +704,65 @@ elif pagina_selecionada == "Tempo de Concentração":
             else:
                 st.warning("A altitude média da bacia deve ser maior que a cota do exutório (H > 0).")
 
+    elif metodo_tc.startswith("Comparar"):
+        st.caption(
+            "Dezoito fórmulas na forma uniformizada por Silveira (2005, Tabela 1), com a origem, a faixa das bacias em "
+            "que foram obtidas (Tabela 7) e as recomendações do autor (Tabela 11). Para a mesma bacia, os resultados "
+            "costumam variar várias vezes entre fórmulas — por isso a escolha do método importa."
+        )
+        with st.container(border=True):
+            c1, c2, c3 = st.columns(3)
+            A_cmp = c1.number_input("Área da bacia (km²) ", min_value=0.001, value=0.50, format="%.3f", key="cmp_A")
+            L_cmp = c2.number_input("Comprimento do talvegue (km)", min_value=0.01, value=0.80, format="%.3f", key="cmp_L",
+                                    help="Desde o divisor de águas até o exutório.")
+            S_cmp = c3.number_input("Declividade (m/m)", min_value=0.0001, value=0.02, format="%.4f", key="cmp_S",
+                                    help="Desnível entre a cabeceira e o exutório dividido pelo comprimento.")
+            st.markdown("###### Parâmetros de algumas fórmulas")
+            c1, c2, c3, c4 = st.columns(4)
+            CN_cmp = c1.number_input("CN (SCS Lag)", 30.0, 100.0, 75.0, key="cmp_CN")
+            Aimp_cmp = c2.number_input("Fração impermeável (Schaake, Desbordes)", 0.0, 1.0, 0.40, key="cmp_Aimp")
+            C_cmp = c3.number_input("C (FAA)", 0.05, 1.0, 0.60, key="cmp_C")
+            p_cmp = c4.number_input("Fração com mata (George Ribeiro)", 0.0, 1.0, 0.0, key="cmp_p")
+            c1, c2, c3, c4 = st.columns(4)
+            n_cmp = c1.number_input("n de Manning (Onda Cinemática)", 0.010, 0.500, 0.030, format="%.3f", key="cmp_n")
+            i_cmp = c2.number_input("i de referência (mm/h, Onda Cin.)", 1.0, 300.0, 35.0, key="cmp_i",
+                                    help="Silveira (2005) adotou 35 mm/h, valor de referência de McCuen et al. (1984).")
+            N_cmp = c3.selectbox("Superfície (Kerby-Hathaway)", list(N_KERBY), index=2, key="cmp_N")
+            k_cmp = c4.selectbox("Terreno (DNOS)", list(K_DNOS), index=1, key="cmp_k")
+        if st.button("Comparar Métodos"):
+            st.session_state["tc_comparacao"] = comparar_metodos(
+                A_cmp, L_cmp, S_cmp, dict(CN=CN_cmp, Aimp=Aimp_cmp, C=C_cmp, p_mata=p_cmp, n=n_cmp, i=i_cmp,
+                                          N=N_KERBY[N_cmp], k=K_DNOS[k_cmp]))
+        tab_tc = st.session_state.get("tc_comparacao")
+        if tab_tc is not None:
+            fig_tc = go.Figure(go.Bar(
+                x=tab_tc["Tc (min)"], y=tab_tc["Método"], orientation="h",
+                marker_color=["#1F6FB2" if d != "não" else "#B0B8C4" for d in tab_tc["Dentro da faixa"]]))
+            fig_tc.update_layout(xaxis_title="Tempo de concentração (min)", template="plotly_white",
+                                 height=520, title="Tc por fórmula (cinza: bacia fora da faixa de origem)",
+                                 yaxis=dict(autorange="reversed"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+            st.plotly_chart(fig_tc, use_container_width=True)
+            st.dataframe(tab_tc.round(1), use_container_width=True, hide_index=True)
+            botoes_exportar(tab_tc.round(2), "tempo_de_concentracao_metodos")
+            c1, c2 = st.columns([2, 1])
+            escolhido = c1.selectbox("Adotar o Tc de:", list(tab_tc["Método"]), key="cmp_escolhido")
+            if c2.button("Adotar este Tc"):
+                linha = tab_tc[tab_tc["Método"] == escolhido].iloc[0]
+                st.session_state["tc_min"] = float(linha["Tc (min)"])
+                st.session_state["tc_metodo"] = metodo_tc
+                st.session_state["tc_alertas"] = ([f"A bacia está fora da faixa das bacias de origem da fórmula de {escolhido} "
+                                                   f"({linha['Bacias de origem']}) (Silveira, 2005)."]
+                                                  if linha["Dentro da faixa"] == "não" else [])
+                st.session_state["tc_memoria"] = [
+                    f"Fórmula de {escolhido}, na forma de Silveira (2005, Tabela 1): Tc (h), A (km²), L (km), S (m/m)",
+                    f"A = {num(A_cmp, 3)} km²; L = {num(L_cmp, 3)} km; S = {num(S_cmp, 4)} m/m",
+                    f"Tc = {num(linha['Tc (min)'])} min (adotado entre {len(tab_tc)} fórmulas, que variaram de "
+                    f"{num(tab_tc['Tc (min)'].min(), 1)} a {num(tab_tc['Tc (min)'].max(), 1)} min)",
+                ]
+
     if st.session_state.get("tc_metodo") == metodo_tc and st.session_state.get("tc_min"):
-        st.success(f"Tempo de concentração ({metodo_tc}): **{st.session_state['tc_min']:.2f} minutos**")
+        rotulo = st.session_state.get("cmp_escolhido", metodo_tc) if metodo_tc.startswith("Comparar") else metodo_tc
+        st.success(f"Tempo de concentração adotado ({rotulo}): **{st.session_state['tc_min']:.2f} minutos**")
         for alerta in st.session_state.get("tc_alertas", []):
             st.warning(alerta)
         mostrar_memoria(st.session_state["tc_memoria"], "Tempo de concentração")
@@ -776,19 +906,134 @@ elif pagina_selecionada == "Vazão de Projeto":
     else:
         st.warning("Calcule a intensidade da chuva na página 'Chuva de Projeto' primeiro.")
 
-    C = st.number_input("Coeficiente de escoamento (C)", 0.1, 1.0, 0.6)
-    A = st.number_input("Área de contribuição (ha)", min_value=0.01, value=5.0)
+    with st.expander("Calcular C ponderado pelas superfícies da bacia"):
+        st.caption("Informe a área de cada tipo de superfície e o C adotado, dentro da faixa de referência. "
+                   "C = Σ(Cᵢ·Aᵢ) / ΣAᵢ. Faixas usuais de textos de hidrologia (reproduzidas no TxDOT Hydraulic "
+                   "Design Manual, Tabela 4-10).")
+        ref = pd.DataFrame(C_REFERENCIA, columns=["Superfície", "C mínimo", "C máximo"])
+        base = ref.assign(**{"Área (ha)": 0.0, "C adotado": ((ref["C mínimo"] + ref["C máximo"]) / 2).round(2)})
+        editado = st.data_editor(base[["Superfície", "C mínimo", "C máximo", "C adotado", "Área (ha)"]],
+                                 disabled=["Superfície", "C mínimo", "C máximo"], hide_index=True,
+                                 use_container_width=True, key="c_editor")
+        usadas = editado[editado["Área (ha)"] > 0]
+        if not usadas.empty:
+            Cp = c_ponderado(usadas["Área (ha)"], usadas["C adotado"])
+            st.metric("C ponderado", f"{Cp:.3f}", help=f"Área total: {usadas['Área (ha)'].sum():.2f} ha")
+            fora = usadas[(usadas["C adotado"] < usadas["C mínimo"]) | (usadas["C adotado"] > usadas["C máximo"])]
+            if not fora.empty:
+                st.warning("C adotado fora da faixa de referência em: " + ", ".join(fora["Superfície"]) + ".")
+            if st.button("Usar este C e esta área"):
+                st.session_state["C_input"] = round(float(Cp), 3)
+                st.session_state["A_input"] = float(usadas["Área (ha)"].sum())
+                st.session_state["c_ponderado_memoria"] = [
+                    "C ponderado: C = Σ(Cᵢ·Aᵢ) / ΣAᵢ",
+                    *[f"  {row['Superfície']}: C = {num(row['C adotado'])}, A = {num(row['Área (ha)'])} ha"
+                      for _, row in usadas.iterrows()],
+                    f"C = {num(Cp, 3)}; A total = {num(usadas['Área (ha)'].sum())} ha",
+                ]
+                st.rerun()
+    st.session_state.setdefault("C_input", 0.6)
+    st.session_state.setdefault("A_input", 5.0)
+    C = st.number_input("Coeficiente de escoamento (C)", min_value=0.05, max_value=1.0, key="C_input")
+    A = st.number_input("Área de contribuição (ha)", min_value=0.01, key="A_input")
 
     if st.button("Calcular Vazão de Projeto"):
         if intensidade_chuva:
             Q = calcular_vazao_racional(C, intensidade_chuva, A)
             st.session_state.update({"q_projeto": Q, "vazao_C": C, "vazao_A": A,
-                                     "vazao_memoria": memoria_racional(C, intensidade_chuva, A, Q)})
+                                     "vazao_memoria": (st.session_state.get("c_ponderado_memoria", []) if
+                                                       st.session_state.get("C_input") == C else [])
+                                                      + memoria_racional(C, intensidade_chuva, A, Q)})
         else:
             st.error("Não foi possível calcular. A intensidade da chuva não foi definida.")
     if st.session_state.get("q_projeto"):
         st.success(f"**Vazão de projeto estimada: {st.session_state['q_projeto']:.3f} m³/s**")
         mostrar_memoria(st.session_state["vazao_memoria"], "Vazão de projeto")
+
+# --- ABA: HIDROGRAMA (SCS) ---
+elif pagina_selecionada == "Hidrograma (SCS)":
+    st.markdown("## <i class='fas fa-chart-area'></i> Hidrograma de Projeto — Método SCS", unsafe_allow_html=True)
+    explicar(
+        "O Método Racional dá só a **vazão de pico** e vale para bacias pequenas. O método do SCS (atual NRCS) "
+        "dá o **hidrograma** inteiro, em duas etapas:\n\n"
+        "1. **Chuva efetiva** pelo número de curva CN, que resume o tipo de solo e a cobertura: "
+        "S = 25400/CN − 254 (mm), Ia = 0,2·S e Q = (P − Ia)²/(P − Ia + S). CN alto (áreas impermeáveis) gera "
+        "mais escoamento.\n"
+        "2. **Hidrograma unitário triangular**: tp = Δt/2 + 0,6·tc, qp = 0,208·A/tp (m³/s por mm de chuva efetiva, "
+        "A em km²) e tempo de base 2,67·tp. O hidrograma de projeto é a convolução da chuva efetiva de cada "
+        "intervalo do hietograma com esse hidrograma unitário.\n\n"
+        "Valores de CN por tipo de solo e cobertura estão no NEH 630, cap. 9, e no TR-55 do NRCS."
+    )
+    eq = eq_atual()
+    if not eq:
+        st.warning("Defina uma equação de chuvas intensas na aba Equação IDF primeiro.")
+    else:
+        tc = st.session_state.get("tc_min")
+        c1, c2, c3 = st.columns(3)
+        CN_s = c1.number_input("Número de curva (CN)", 30.0, 100.0, 80.0, key="scs_CN")
+        A_s = c2.number_input("Área da bacia (km²)", min_value=0.001,
+                              value=float(st.session_state.get("vazao_A") or 5.0) / 100.0, format="%.3f", key="scs_A")
+        tc_s = c3.number_input("Tempo de concentração (min)", min_value=1.0,
+                               value=float(round(tc, 1)) if tc else 30.0, key="scs_tc")
+        c1, c2, c3 = st.columns(3)
+        tr_s = c1.number_input("Período de retorno (anos) ", min_value=1, value=10, key="scs_tr")
+        dt_rec = max(1.0, round(0.133 * tc_s))
+        dt_s = c2.number_input("Intervalo de tempo Δt (min)", min_value=1.0, value=float(dt_rec), step=1.0, key="scs_dt",
+                               help=f"O NEH 630 recomenda Δt ≈ 0,133·tc ({0.133 * tc_s:.1f} min) e não mais que 0,25·tp.")
+        dur_s = c3.number_input("Duração da chuva (min)", min_value=5.0, value=float(max(60.0, 2 * round(tc_s))),
+                                step=5.0, key="scs_dur")
+        if st.button("Calcular Hidrograma"):
+            try:
+                hiet = hietograma_blocos_alternados(eq["K"], eq["a"], eq["b"], eq["c"], tr_s, dur_s, dt_s)
+                hid, res = hidrograma_scs(hiet["Altura (mm)"].values, CN_s, A_s, tc_s / 60.0, dt_s / 60.0)
+                st.session_state["scs"] = {"hiet": hiet, "hid": hid, "res": res, "params": (CN_s, A_s, tc_s, tr_s, dt_s, dur_s)}
+            except ValueError as e:
+                st.error(str(e))
+        if st.session_state.get("scs"):
+            d = st.session_state["scs"]
+            res, hid, hiet = d["res"], d["hid"], d["hiet"]
+            CN_s, A_s, tc_s, tr_s, dt_s, dur_s = d["params"]
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Vazão de pico", f"{res['Vazão de pico (m³/s)']:.3f} m³/s")
+            c2.metric("Chuva efetiva", f"{res['Chuva efetiva (mm)']:.1f} mm de {res['P total (mm)']:.1f} mm")
+            c3.metric("Volume escoado", f"{res['Volume escoado (m³)']:,.0f} m³".replace(",", "."))
+            if dt_s > 0.25 * res["tp (h)"] * 60:
+                st.warning(f"Δt maior que 0,25·tp ({0.25 * res['tp (h)'] * 60:.1f} min): reduza o intervalo (NEH 630, cap. 16).")
+            ip = st.session_state.get("intensidade_proj_result")
+            if st.session_state.get("vazao_C") and ip:
+                q_rac = st.session_state["vazao_C"] * ip * A_s * 100 / 360.0
+                st.caption(f"Para comparação: Método Racional com C = {st.session_state['vazao_C']:.2f} e a intensidade "
+                           f"de projeto ({ip:.1f} mm/h) daria {q_rac:.3f} m³/s para {A_s * 100:.1f} ha.")
+            centro = (hiet["Início (min)"] + hiet["Fim (min)"]) / 2
+            fig = go.Figure()
+            fig.add_trace(go.Bar(x=centro, y=hiet["Altura (mm)"], name="Chuva total (mm)", marker_color="#B0B8C4",
+                                 width=dt_s * 0.9, yaxis="y2"))
+            fig.add_trace(go.Bar(x=centro, y=res["chuva_efetiva"], name="Chuva efetiva (mm)", marker_color="#1F6FB2",
+                                 width=dt_s * 0.9, yaxis="y2"))
+            fig.add_trace(go.Scatter(x=hid["Tempo (min)"], y=hid["Vazão (m³/s)"], name="Vazão (m³/s)",
+                                     line=dict(color="#D55E00", width=3)))
+            fig.update_layout(template="plotly_white", height=480, barmode="overlay", xaxis_title="Tempo (min)",
+                              yaxis=dict(title="Vazão (m³/s)"),
+                              yaxis2=dict(title="Chuva (mm)", overlaying="y", side="right", autorange="reversed"),
+                              title=f"Hidrograma de projeto — TR {tr_s} anos, CN {CN_s:g}",
+                              paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+                              legend=dict(orientation="h", y=-0.2))
+            st.plotly_chart(fig, use_container_width=True)
+            if st.button("Usar a vazão de pico como vazão de projeto"):
+                st.session_state["q_projeto"] = res["Vazão de pico (m³/s)"]
+                st.success("Vazão de projeto atualizada para os condutos e canais.")
+            st.dataframe(hid.round(4), use_container_width=True, hide_index=True)
+            botoes_exportar(hid.round(4), "hidrograma_scs")
+            mostrar_memoria([
+                f"S = 25400/CN − 254 = 25400/{num(CN_s, 0)} − 254 = {num(res['S (mm)'], 1)} mm; Ia = 0,2·S = {num(res['Ia (mm)'], 1)} mm",
+                f"Chuva total ({num(dur_s, 0)} min, TR {tr_s} anos, blocos alternados) = {num(res['P total (mm)'], 1)} mm; "
+                f"chuva efetiva Q = (P − Ia)²/(P − Ia + S) = {num(res['Chuva efetiva (mm)'], 1)} mm",
+                f"HU triangular: tp = Δt/2 + 0,6·tc = {num(dt_s / 120, 3)} + 0,6 × {num(tc_s / 60, 3)} = {num(res['tp (h)'], 3)} h",
+                f"qp = 0,208·A/tp = 0,208 × {num(A_s, 3)} / {num(res['tp (h)'], 3)} = {num(res['qp do HU (m³/s/mm)'], 4)} m³/s por mm; "
+                f"tb = 2,67·tp = {num(res['tb (h)'], 3)} h",
+                f"Convolução da chuva efetiva com o HU: vazão de pico = {num(res['Vazão de pico (m³/s)'], 3)} m³/s "
+                f"aos {num(res['Tempo do pico (min)'], 0)} min",
+            ], "Hidrograma SCS")
 
 # --- ABA: CONDUTOS CIRCULARES ---
 elif pagina_selecionada == "Condutos Circulares":
@@ -971,6 +1216,81 @@ elif pagina_selecionada == "Canais Abertos":
             else:
                 st.warning("Informe uma vazão de projeto > 0.")
 
+# --- ABA: DETENÇÃO ---
+elif pagina_selecionada == "Detenção":
+    st.markdown("## <i class='fas fa-box'></i> Pré-dimensionamento de Reservatório de Detenção", unsafe_allow_html=True)
+    explicar(
+        "Um reservatório de detenção guarda temporariamente o excesso de escoamento e o libera com uma **vazão "
+        "de saída limitada** — em geral a vazão que a área gerava antes da urbanização. No **método da curva "
+        "envelope** (Silveira e Goldenfum, 2007), para cada duração t calcula-se o volume que entra, "
+        "C·i(TR, t)·A·t, e o que sai, Qs·t; o volume do reservatório é a **maior diferença** entre os dois, que "
+        "ocorre na **duração crítica**. É um pré-dimensionamento: o projeto final verifica o amortecimento com "
+        "o hidrograma e a curva do dispositivo de saída."
+    )
+    eq = eq_atual()
+    if not eq:
+        st.warning("Defina uma equação de chuvas intensas na aba Equação IDF primeiro.")
+    else:
+        c1, c2, c3 = st.columns(3)
+        A_d = c1.number_input("Área de contribuição (ha) ", min_value=0.01,
+                              value=float(st.session_state.get("vazao_A") or 5.0), key="det_A")
+        C_d = c2.number_input("C após a urbanização", 0.05, 1.0, float(st.session_state.get("vazao_C") or 0.8), key="det_C")
+        tr_d = c3.number_input("Período de retorno (anos)  ", min_value=1, value=10, key="det_tr")
+        modo_qs = st.radio("Vazão de saída (Qs):", ["Vazão de pré-urbanização (Método Racional)", "Valor informado"],
+                           key="det_modo", horizontal=True)
+        if modo_qs.startswith("Vazão de pré"):
+            c1, c2 = st.columns(2)
+            C_pre = c1.number_input("C antes da urbanização", 0.05, 1.0, 0.25, key="det_Cpre")
+            tc_pre = c2.number_input("Tempo de concentração antes da urbanização (min)", min_value=1.0,
+                                     value=float(round(st.session_state.get("tc_min") or 30.0, 1)), key="det_tcpre")
+            i_pre = float(intensidade_equacao(eq["K"], eq["a"], eq["b"], eq["c"], tr_d, tc_pre))
+            Qs = calcular_vazao_racional(C_pre, i_pre, A_d)
+            st.caption(f"Qs = C·i·A/360 = {C_pre:.2f} × {i_pre:.1f} × {A_d:.2f} / 360 = **{Qs:.3f} m³/s** "
+                       f"(i para t = {tc_pre:g} min e TR = {tr_d} anos).")
+        else:
+            Qs = st.number_input("Vazão de saída Qs (m³/s)", min_value=0.0, value=0.1, format="%.3f", key="det_Qs")
+        if st.button("Calcular Volume"):
+            curva, res = volume_curva_envelope(eq, tr_d, C_d, A_d, Qs)
+            st.session_state["detencao"] = {"curva": curva, "res": res, "params": (A_d, C_d, tr_d, Qs)}
+        if st.session_state.get("detencao"):
+            d = st.session_state["detencao"]
+            curva, res = d["curva"], d["res"]
+            A_d, C_d, tr_d, Qs = d["params"]
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Volume de detenção", f"{res['Volume de detenção (m³)']:,.0f} m³".replace(",", "."))
+            c2.metric("Duração crítica", f"{res['Duração crítica (min)']:.0f} min")
+            c3.metric("Volume por hectare", f"{res['Volume de detenção (m³)'] / A_d:,.0f} m³/ha".replace(",", "."))
+            if res["no_limite"]:
+                st.warning("O volume máximo ocorreu no limite de 24 h: a vazão de saída é pequena demais para a área "
+                           "e o volume calculado é só um limite inferior.")
+            if res["Duração crítica (min)"] > eq["t_max"] or res["Duração crítica (min)"] < eq["t_min"]:
+                st.warning(f"A duração crítica está fora da faixa de validade da equação ({eq['t_min']:g} a {eq['t_max']:g} min).")
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=curva["Duração (min)"], y=curva["Volume afluente (m³)"], name="Volume afluente",
+                                     line=dict(color="#1F6FB2")))
+            fig.add_trace(go.Scatter(x=curva["Duração (min)"], y=curva["Volume efluente (m³)"], name="Volume efluente",
+                                     line=dict(color="#D55E00", dash="dash")))
+            fig.add_trace(go.Scatter(x=curva["Duração (min)"], y=curva["Diferença (m³)"].clip(lower=0), name="Diferença (volume a reservar)",
+                                     line=dict(color="#009E73"), fill="tozeroy", fillcolor="rgba(0,158,115,0.12)"))
+            fig.add_vline(x=res["Duração crítica (min)"], line_dash="dot", line_color="#5A6270")
+            x_max = min(1440.0, max(4 * res["Duração crítica (min)"], 120.0))
+            visivel = curva[curva["Duração (min)"] <= x_max]
+            fig.update_xaxes(range=[0, x_max])
+            fig.update_yaxes(range=[0, 1.1 * visivel[["Volume afluente (m³)", "Volume efluente (m³)"]].max().max()])
+            fig.update_layout(template="plotly_white", height=440, xaxis_title="Duração (min)", yaxis_title="Volume (m³)",
+                              title="Curva envelope: o volume do reservatório é a maior distância entre as curvas",
+                              paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+            st.plotly_chart(fig, use_container_width=True)
+            botoes_exportar(curva.round(2), "curva_envelope")
+            mostrar_memoria([
+                "Método da curva envelope (Silveira e Goldenfum, 2007): V(t) = [C·i(TR, t)·A/360 − Qs]·60·t",
+                f"C = {num(C_d)}; A = {num(A_d)} ha; TR = {tr_d} anos; Qs = {num(Qs, 3)} m³/s",
+                f"Duração crítica t* = {num(res['Duração crítica (min)'], 0)} min, com i = "
+                f"{num(res['Intensidade na duração crítica (mm/h)'], 1)} mm/h",
+                f"V = [{num(C_d)} × {num(res['Intensidade na duração crítica (mm/h)'], 1)} × {num(A_d)} / 360 − {num(Qs, 3)}] × 60 × "
+                f"{num(res['Duração crítica (min)'], 0)} = {num(res['Volume de detenção (m³)'], 0)} m³",
+            ], "Reservatório de detenção")
+
 # --- ABA: CENÁRIOS ---
 elif pagina_selecionada == "Cenários":
     st.markdown("## <i class='fas fa-sliders'></i> Comparação de Cenários", unsafe_allow_html=True)
@@ -1057,6 +1377,11 @@ elif pagina_selecionada == "Relatório PDF":
                 "regime": st.session_state.get('canal_regime'),
             },
             "hietograma": st.session_state.get("hietograma"),
+            "scs": ({k: v for k, v in st.session_state["scs"]["res"].items() if k != "chuva_efetiva"}
+                    | {"CN": st.session_state["scs"]["params"][0], "A_km2": st.session_state["scs"]["params"][1]}
+                    if st.session_state.get("scs") else None),
+            "detencao": (st.session_state["detencao"]["res"] | {"Qs": st.session_state["detencao"]["params"][3]}
+                         if st.session_state.get("detencao") else None),
             "memoria": st.session_state.get("memoria", {}),
         }
         if tem_idf:

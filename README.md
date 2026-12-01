@@ -10,15 +10,17 @@ Plataforma de Análise Pluviométrica e Hidráulica
 
 O **PLUVIAH** é um software acadêmico-institucional desenvolvido em Python (Streamlit) para apoiar engenheiros, professores e estudantes no estudo de hidrologia e hidráulica.
 
-Ele integra, em um único ambiente:
+Ele integra, em um único ambiente, com a explicação de cada etapa e a memória de cálculo:
 
-* Processamento de séries de precipitação horária
-* Ajuste de curvas IDF (Intensidade–Duração–Frequência) com as distribuições Gumbel, Log-Pearson III e GEV, e testes de aderência
-* Estimativa de chuvas de projeto
-* Cálculo de tempo de concentração (Kirpich e Giandotti), com alertas de faixa de aplicabilidade
-* Determinação da vazão de projeto (Método Racional)
+* Leitura de séries horárias (estações automáticas do INMET) e diárias (BDMEP), com tratamento explícito de falhas; série de exemplo de Bagé-RS incluída
+* Curvas IDF (Intensidade–Duração–Frequência) com as distribuições Gumbel, Log-Pearson III e GEV, testes de aderência, gráfico de probabilidade com faixa de confiança, valores atípicos (Grubbs-Beck), tendência (Mann-Kendall) e consistência entre durações
+* Correção de intervalo fixo (Weiss) e desagregação de chuvas diárias (DAEE/CETESB)
+* Equação de chuvas intensas (ajustada à série ou digitada), chuva de projeto e hietograma (blocos alternados)
+* Tempo de concentração por Kirpich, Giandotti e comparação de 18 fórmulas (Silveira, 2005)
+* Vazão de projeto pelo Método Racional (com C ponderado) e hidrograma pelo método SCS (CN e hidrograma unitário triangular)
 * Dimensionamento de condutos circulares (diâmetros comerciais) e canais abertos (Manning)
-* Geração de relatório consolidado em HTML/PDF
+* Pré-dimensionamento de reservatório de detenção (curva envelope)
+* Comparação de cenários, exportação das tabelas (CSV e Excel) e relatório em PDF
 
 ---
 
@@ -71,6 +73,7 @@ Reduz erros em planilhas e cálculos manuais, garantindo clareza e reprodutibili
 
 ```
 pluviah/         # Código-fonte principal
+dados/           # Série de exemplo (INMET A827, Bagé-RS, 2007–2025)
 docs/            # Documentação, manuais e imagens
 requirements.txt # Dependências do projeto
 README.md        # Apresentação do projeto

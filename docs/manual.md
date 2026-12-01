@@ -162,3 +162,46 @@ Para a duração total D e o intervalo Δt, calcula-se pela equação a altura a
 - CHOW, V. T.; MAIDMENT, D. R.; MAYS, L. W. *Applied Hydrology*. New York: McGraw-Hill, 1988.
 - DAEE/CETESB. *Drenagem urbana: manual de projeto*. São Paulo: DAEE/CETESB, 1980.
 - WEISS, L. L. Ratio of true to fixed-interval maximum rainfall. *Journal of the Hydraulics Division*, v. 90, n. 1, p. 77–82, 1964.
+
+## Diagnósticos da série de máximas
+
+**Valores atípicos (Grubbs-Beck).** Em escala log10, com média m e desvio-padrão s das máximas, os limites são `10^(m ± K_N·s)`, com `K_N = −0,9043 + 3,345·√(log N) − 0,4046·log N` (nível de 10%, aproximação do Bulletin 17B válida de 10 a 149 anos). Um valor fora dos limites deve ser conferido nos registros originais; o PLUVIAH não o exclui automaticamente.
+
+**Tendência (Mann-Kendall).** `S = Σ sinal(xⱼ − xᵢ)` sobre todos os pares de anos, com variância corrigida para empates e correção de continuidade; o p-valor é bilateral. A declividade de Sen é a mediana das inclinações entre todos os pares (mm/ano). p-valor abaixo de 0,05 indica tendência e põe em dúvida a hipótese de estacionariedade da análise de frequência.
+
+**Consistência entre durações.** Para cada distribuição e TR, a precipitação estimada deve crescer com a duração. O botão "Verificar consistência entre durações", na aba Curvas IDF, ajusta as três distribuições em todas as durações e lista os casos em que isso não ocorre. Na série de exemplo, a GEV falha entre 2 h e 3 h.
+
+## Comparação de fórmulas de tempo de concentração
+
+A opção "Comparar métodos (Silveira, 2005)" calcula o Tc por 18 fórmulas na forma uniformizada de Silveira (2005, Tabela 1): Tc em horas, A em km², L em km (do divisor de águas ao exutório) e S em m/m (desnível entre cabeceira e exutório dividido por L). São elas: Kirpich, Ven te Chow, Corps of Engineers, Dooge, Johnstone, Giandotti, Pasini, Ventura, Picking, SCS Lag (CN), DNOS (fator k da Tabela 2), George Ribeiro (fração com mata), Onda Cinemática (n de Manning e intensidade de referência), Kerby-Hathaway (retardância N da Tabela 4), FAA (C), Schaake, Carter e Desbordes (fração impermeável).
+
+A tabela informa a origem de cada fórmula (parcela, rural ou urbana), a faixa das bacias de origem (Tabela 7), se a bacia informada está dentro dela e as recomendações do autor (Tabela 11): para bacias rurais, Corps of Engineers, Ven te Chow, Onda Cinemática e Kirpich, nessa ordem; para bacias urbanas, Carter (até 1.100 ha), Schaake (até 62 ha), Kirpich (até 2.700 ha) e Desbordes (até 5.100 ha). A forma de Giandotti de Silveira usa S; a opção "Giandotti" da aba usa a altitude média da bacia, e os resultados podem diferir.
+
+## C ponderado
+
+`C = Σ(Cᵢ·Aᵢ) / ΣAᵢ`. A tabela de referência traz as faixas usuais de C por superfície encontradas em textos de hidrologia (reproduzidas no TxDOT Hydraulic Design Manual, Tabela 4-10); o valor sugerido é o meio da faixa, e o usuário escolhe o C dentro dela.
+
+## Hidrograma pelo método SCS
+
+**Chuva efetiva.** `S = 25400/CN − 254` (mm), `Ia = 0,2·S` e `Q = (P − Ia)²/(P − Ia + S)` para P > Ia, aplicados à chuva acumulada do hietograma de blocos alternados; a chuva efetiva de cada intervalo é a diferença entre valores acumulados consecutivos (NRCS, NEH 630, cap. 10).
+
+**Hidrograma unitário triangular.** `tp = Δt/2 + 0,6·tc`, `qp = 0,208·A/tp` (m³/s por mm de chuva efetiva, A em km², tp em h) e `tb = 2,67·tp` (NRCS, NEH 630, cap. 16; 0,208 é a forma métrica do fator 484). Recomenda-se Δt ≈ 0,133·tc e não mais que 0,25·tp. O hidrograma é a convolução da chuva efetiva com o hidrograma unitário.
+
+## Reservatório de detenção
+
+Método da curva envelope (Silveira e Goldenfum, 2007): `V(t) = [C·i(TR, t)·A/360 − Qs]·60·t` (m³), com i pela equação de chuvas intensas, A em ha e Qs, a vazão de saída, em m³/s. O volume é o máximo de V(t) entre 1 min e 24 h, e a duração em que ele ocorre é a duração crítica. Por padrão, Qs é a vazão de pré-urbanização, pelo Método Racional com o C e o tempo de concentração anteriores à urbanização. É um pré-dimensionamento: supõe saída constante e não substitui a verificação do amortecimento com o hidrograma e a curva do dispositivo de saída.
+
+## Série de exemplo
+
+O botão "Usar a série de exemplo", na aba Visão Geral, carrega a série horária da estação A827 do INMET (Bagé-RS, 2007–2025), com as falhas preservadas (ver `dados/README.md`).
+
+## Referências desta seção (continuação)
+
+- INTERAGENCY ADVISORY COMMITTEE ON WATER DATA. *Guidelines for determining flood flow frequency*: Bulletin 17B. Reston: U.S. Geological Survey, 1982.
+- KENDALL, M. G. *Rank correlation methods*. 4. ed. London: Charles Griffin, 1975.
+- MANN, H. B. Nonparametric tests against trend. *Econometrica*, v. 13, n. 3, p. 245–259, 1945.
+- SEN, P. K. Estimates of the regression coefficient based on Kendall's tau. *Journal of the American Statistical Association*, v. 63, n. 324, p. 1379–1389, 1968.
+- SILVEIRA, A. L. L. Desempenho de fórmulas de tempo de concentração em bacias urbanas e rurais. *RBRH*, v. 10, n. 1, p. 5–23, 2005.
+- SILVEIRA, A. L. L.; GOLDENFUM, J. A. Metodologia generalizada para pré-dimensionamento de dispositivos de controle pluvial na fonte. *RBRH*, v. 12, n. 2, p. 157–168, 2007.
+- TEXAS DEPARTMENT OF TRANSPORTATION. *Hydraulic Design Manual*. Austin: TxDOT. Capítulo 4, Seção 12, Tabela 4-10.
+- USDA-NRCS. *National Engineering Handbook*, Part 630 Hydrology, Chapter 10 (Estimation of direct runoff from storm rainfall) e Chapter 16 (Hydrographs). Washington, DC: USDA, 2007.

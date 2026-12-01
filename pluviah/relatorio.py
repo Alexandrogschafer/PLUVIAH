@@ -247,6 +247,28 @@ def _construir_pdf(dados_relatorio):
     
     pdf.chapter_body(texto_hidraulico or "Nenhum dimensionamento hidráulico foi realizado.")
 
+    # --- Hidrograma SCS e detencao ---
+    scs = dados_relatorio.get('scs')
+    det = dados_relatorio.get('detencao')
+    if scs or det:
+        pdf.chapter_title("Hidrograma e Detenção")
+        texto = ""
+        if scs:
+            texto += (
+                f"Hidrograma de projeto (SCS: CN e hidrograma unitário triangular):\n"
+                f"  - CN = {scs['CN']:g}; área = {scs['A_km2']:.3f} km²\n"
+                f"  - Chuva total: {scs['P total (mm)']:.1f} mm; chuva efetiva: {scs['Chuva efetiva (mm)']:.1f} mm\n"
+                f"  - Vazão de pico: {scs['Vazão de pico (m³/s)']:.3f} m³/s aos {scs['Tempo do pico (min)']:.0f} min\n"
+                f"  - Volume escoado: {scs['Volume escoado (m³)']:.0f} m³\n\n"
+            )
+        if det:
+            texto += (
+                f"Reservatório de detenção (curva envelope):\n"
+                f"  - Vazão de saída: {det['Qs']:.3f} m³/s\n"
+                f"  - Volume: {det['Volume de detenção (m³)']:.0f} m³; duração crítica: {det['Duração crítica (min)']:.0f} min\n"
+            )
+        pdf.chapter_body(para_pdf(texto))
+
     # --- Hietograma de projeto ---
     hiet = dados_relatorio.get('hietograma')
     if hiet is not None and len(hiet):

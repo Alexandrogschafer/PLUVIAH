@@ -36,9 +36,16 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos seis pontos abaixo
 - **Comparação de cenários** (nova aba): varia TR, C, n ou S e mostra o efeito sobre intensidade, vazão, diâmetro adotado e y/D.
 - **Memória de cálculo** em cada etapa (chuva de projeto, tempo de concentração, vazão, conduto, canal, hietograma), com as fórmulas e os números substituídos, no painel e no relatório PDF.
 - **Explicação de cada etapa** ("Entenda esta etapa"), para quem estuda o assunto por conta própria.
+- **Série de exemplo** (INMET A827, Bagé-RS, 2007–2025, falhas preservadas) em `dados/`, carregada por um botão na Visão Geral.
+- **Diagnósticos das máximas anuais** na aba Curvas IDF: valores atípicos pelo teste de Grubbs-Beck (Bulletin 17B) e tendência pelo teste de Mann-Kendall, com a declividade de Sen.
+- **Consistência entre durações**: verificação, para as três distribuições, de que a precipitação cresce com a duração; aviso também na aba Equação IDF quando as curvas usadas no ajuste são inconsistentes.
+- **Comparação de 18 fórmulas de tempo de concentração** na forma de Silveira (2005), com origem, faixa das bacias de origem, recomendações do autor e opção de adotar o Tc escolhido.
+- **C ponderado** pelas superfícies da bacia, com tabela de faixas de referência, na aba Vazão de Projeto.
+- **Hidrograma pelo método SCS** (nova aba): chuva efetiva pelo CN sobre o hietograma de blocos alternados e hidrograma unitário triangular do NRCS; a vazão de pico pode ser adotada como vazão de projeto.
+- **Reservatório de detenção** (nova aba): volume pelo método da curva envelope (Silveira e Goldenfum, 2007), com vazão de saída de pré-urbanização ou informada.
 - **Exportação** das tabelas (máximas anuais, cobertura, IDF, posições de plotagem, comparação equação × curvas, hietograma, cenários) em CSV (padrão brasileiro) e Excel (nova dependência: `openpyxl>=3.1`).
 - Manual (`docs/manual.md`): método de Giandotti e sua correção, faixas de aplicabilidade e procedimento dos testes de aderência.
-- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 105 testes).
+- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 117 testes).
 
 ### Alterado
 
