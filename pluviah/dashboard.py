@@ -48,6 +48,7 @@ from config import (
 # 2. CONFIGURAÇÃO DA PÁGINA E ESTILO VISUAL (CSS)
 # ==============================================================================
 ICONE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "icone.png")
+LOGO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "logo.png")
 
 st.set_page_config(
     page_title="PLUVIAH | Análise Pluviométrica e Hidráulica",
@@ -176,10 +177,10 @@ st.caption("Da série de chuva ao dimensionamento: curvas IDF, equação de chuv
 st.divider()
 
 with st.sidebar:
-    if os.path.exists(ICONE):
-        c_esq, c_meio, c_dir = st.columns([1, 2, 1])
-        c_meio.image(ICONE, width=110)
-    st.markdown("<h1 style='text-align: center;'>PLUVIAH</h1>", unsafe_allow_html=True)
+    if os.path.exists(LOGO):
+        st.image(LOGO, use_container_width=True)
+    else:
+        st.markdown("<h1 style='text-align: center; color: #1F6FB2;'>PLUVIAH</h1>", unsafe_allow_html=True)
     st.divider()
     pagina_selecionada = option_menu(
         menu_title=None,
