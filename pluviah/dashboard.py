@@ -187,12 +187,12 @@ with st.sidebar:
         options=[
             "Visão Geral", "Curvas IDF", "Equação IDF", "Tempo de Concentração", "Chuva de Projeto",
             "Hietograma", "Vazão de Projeto", "Sarjetas e Bocas de Lobo", "Hidrograma (SCS)", "Condutos Circulares",
-            "Canais Abertos", "Detenção", "Cenários", "Normas e Referências", "Relatório PDF"
+            "Canais Abertos", "Detenção", "Cenários", "Relatório PDF", "Normas e Referências"
         ],
         icons=[
             "bar-chart-line", "moisture", "graph-up", "stopwatch", "cloud-rain-heavy",
             "bar-chart-steps", "calculator", "signpost-split", "graph-down", "arrows-angle-contract",
-            "water", "box-seam", "sliders", "journal-bookmark", "file-earmark-pdf"
+            "water", "box-seam", "sliders", "file-earmark-pdf", "journal-bookmark"
         ],
         default_index=0,
         styles={
@@ -202,6 +202,23 @@ with st.sidebar:
             "nav-link-selected": {"background-color": "var(--primary-color)", "color": "#FFFFFF", "font-weight": "600"},
         }
     )
+    subpagina_normas = None
+    if pagina_selecionada == "Normas e Referências":
+        subpagina_normas = option_menu(
+            menu_title=None,
+            options=["Normas e legislação", "Tabelas de referência"],
+            icons=["bookmark-check", "table"],
+            default_index=0,
+            key="submenu_normas",
+            styles={
+                "container": {"padding": "0!important", "margin-left": "28px", "background-color": "transparent",
+                              "border-left": "2px solid var(--border-color)"},
+                "icon": {"color": "var(--primary-color)", "font-size": "14px"},
+                "nav-link": {"font-size": "14px", "text-align": "left", "margin": "0px", "padding": "6px 12px",
+                             "--hover-color": "var(--secondary-background-color)"},
+                "nav-link-selected": {"background-color": "#DCEAF6", "color": "var(--primary-color)", "font-weight": "600"},
+            }
+        )
     if tem_serie() and not serie_diaria(st.session_state.df):
         st.divider()
         st.checkbox(
@@ -1491,43 +1508,56 @@ elif pagina_selecionada == "Cenários":
             botoes_exportar(tab.round(4), f"cenarios_{param}")
 
 # --- ABA: NORMAS E REFERÊNCIAS ---
-elif pagina_selecionada == "Normas e Referências":
-    st.markdown("## <i class='fas fa-book'></i> Normas e Referências", unsafe_allow_html=True)
+elif pagina_selecionada == "Normas e Referências" and subpagina_normas == "Tabelas de referência":
+    st.markdown("## <i class='fas fa-table'></i> Tabelas de Referência", unsafe_allow_html=True)
     st.caption(
-        "Leis, normas técnicas e manuais mais usados em drenagem urbana no Brasil, e as tabelas de uso diário que o "
-        "PLUVIAH usa nos cálculos, com a fonte de cada uma. A situação das normas foi conferida em dezembro de 2026; "
-        "antes de usar em projeto, confirme a edição vigente no catálogo da ABNT e os regulamentos do seu município, "
-        "que prevalecem sobre os valores usuais da literatura."
+        "Valores de uso diário em projetos de drenagem, com a fonte de cada tabela. São os mesmos que o PLUVIAH "
+        "oferece nas abas de cálculo. Regulamentos do seu município prevalecem sobre os valores usuais da literatura."
     )
-    tabs = st.tabs(["Normas e leis", "Período de retorno", "Coeficiente C", "Número de curva (CN)",
-                    "Manning (n)", "Velocidades", "Critérios de rede"])
+    tabs = st.tabs(["Período de retorno", "Coeficiente C", "Número de curva (CN)", "Manning (n)", "Velocidades",
+                    "Critérios de rede"])
     with tabs[0]:
-        tipo_n = st.multiselect("Tipo", list(NORMAS["Tipo"].unique()), default=list(NORMAS["Tipo"].unique()), key="normas_tipo")
-        st.dataframe(NORMAS[NORMAS["Tipo"].isin(tipo_n)], hide_index=True, use_container_width=True)
-        botoes_exportar(NORMAS, "normas_e_referencias")
-    with tabs[1]:
         st.dataframe(TR_RECOMENDADO, hide_index=True, use_container_width=True)
-    with tabs[2]:
+    with tabs[1]:
         st.markdown("**SUDERHSA (2002), Manual de Drenagem Urbana da RMC, Tabela 4.1**")
         st.dataframe(pd.DataFrame(C_SUDERHSA, columns=["Superfície", "C recomendado", "C mínimo", "C máximo"]),
                      hide_index=True, use_container_width=True)
         st.markdown("**Faixas usuais (reproduzidas no TxDOT Hydraulic Design Manual, Tabela 4-10)**")
         st.dataframe(pd.DataFrame(C_REFERENCIA, columns=["Superfície", "C mínimo", "C máximo"]),
                      hide_index=True, use_container_width=True)
-    with tabs[3]:
+    with tabs[2]:
         st.markdown("**SUDERHSA (2002), Tabela 4.3** — bacias urbanas e suburbanas, condição de umidade média")
         st.dataframe(CN_SUDERHSA, hide_index=True, use_container_width=True)
         st.caption(" · ".join(GRUPOS_SOLO.values()))
-    with tabs[4]:
+    with tabs[3]:
         st.dataframe(N_MANNING_REF, hide_index=True, use_container_width=True)
-    with tabs[5]:
+    with tabs[4]:
         st.markdown(f"**Galerias de concreto:** mínima {V_MIN_GALERIA:.2f} m/s (autolimpeza) e máxima "
                     f"{V_MAX_GALERIA:.1f} m/s (SUDERHSA, 2002); bueiros de concreto: máxima 4,5 m/s (DNIT, 2006).")
         st.markdown("**Canais e valas — velocidade máxima admissível (DNIT, 2006, IPR-724, Tabela 31)**")
         st.dataframe(pd.DataFrame([(k, f"{a:.2f}" if a == b else f"{a:.2f} a {b:.2f}") for k, (a, b) in V_MAX_REVESTIMENTO.items()],
                                   columns=["Revestimento", "Velocidade máxima (m/s)"]), hide_index=True, use_container_width=True)
-    with tabs[6]:
+    with tabs[5]:
         st.dataframe(CRITERIOS_REDE, hide_index=True, use_container_width=True)
+
+elif pagina_selecionada == "Normas e Referências":
+    st.markdown("## <i class='fas fa-book'></i> Normas e Legislação", unsafe_allow_html=True)
+    st.caption(
+        "Leis, normas técnicas, especificações e manuais mais usados em drenagem urbana. A situação das normas foi "
+        "conferida em dezembro de 2026; antes de usar em projeto, confirme a edição vigente no catálogo da ABNT "
+        "e os regulamentos do seu município."
+    )
+    grupos = [("Legislação federal", "Legislação"), ("Norma ABNT", "Normas ABNT"), ("Especificação DNIT", "Especificações DNIT"),
+              ("Manual técnico", "Manuais técnicos"), ("Norma internacional", "Normas internacionais"),
+              ("Guia internacional", "Guias internacionais")]
+    tabs = st.tabs([f"{rotulo} ({(NORMAS['Tipo'] == tipo).sum()})" for tipo, rotulo in grupos])
+    for aba_n, (tipo, _) in zip(tabs, grupos):
+        with aba_n:
+            st.dataframe(NORMAS[NORMAS["Tipo"] == tipo].drop(columns="Tipo"), hide_index=True, use_container_width=True,
+                         column_config={"Documento": st.column_config.TextColumn(width="small"),
+                                        "Título ou objeto": st.column_config.TextColumn(width="large"),
+                                        "Uso em drenagem": st.column_config.TextColumn(width="large")})
+    botoes_exportar(NORMAS, "normas_e_legislacao")
 
 # --- ABA: RELATÓRIO PDF ---
 elif pagina_selecionada == "Relatório PDF":

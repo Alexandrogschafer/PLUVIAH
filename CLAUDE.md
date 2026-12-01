@@ -57,7 +57,7 @@ When adding a new module in `pluviah/`, follow this same flat-import convention 
 7c. "Sarjetas e Bocas de Lobo" → stateless (HEC-22 gutter equation and curb-inlet formula in `microdrenagem.py`).
 8b. "Detenção" → `detencao` (curve, res, params) from `detencao.volume_curva_envelope`.
 9. "Cenários" → `cenarios` = (parameter, DataFrame from `cenarios.tabela_cenarios`); needs `equacao_idf`.
-9b. "Normas e Referências" → stateless; shows the tables in `referencias.py` (norms list and day-to-day design tables). Every table there carries its source; keep it that way and never add a value without a checked source.
+9b. "Normas e Referências" (last menu item) → stateless; a second `option_menu` (key `submenu_normas`) appears in the sidebar below the main menu only on this page, with two subpages, "Normas e legislação" (NORMAS grouped by type in tabs) and "Tabelas de referência"; shows the tables in `referencias.py` (norms list and day-to-day design tables). Every table there carries its source; keep it that way and never add a value without a checked source.
 10. "Relatório PDF" → enabled once anything was computed; assembles `dados_para_relatorio` (IDF section only when `df_idf` and `grafico_path` exist, plus `equacao`, `hietograma` and `memoria`) and passes it to `relatorio.gerar_pdf_bytes`.
 
 Every page's calculation memory goes through `mostrar_memoria(linhas, etapa)`, which also stores it in `st.session_state["memoria"][etapa]` for the PDF; text built in `memoria.py` uses Unicode symbols and must go through `memoria.para_pdf` before reaching fpdf (latin-1 only). Table downloads use `exportar.csv_ptbr` / `exportar.excel`.
