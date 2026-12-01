@@ -46,6 +46,26 @@ def test_maxima_anual_duracao_2h(serie_chuva_exemplo):
     assert maximas.loc[2021] == pytest.approx(45)
 
 
+def test_maxima_anual_nao_junta_horas_separadas_por_falha():
+    """
+    Uma falha na serie (horas ausentes) nao pode ser atravessada pela janela movel:
+    o acumulado de 2 h so soma horas consecutivas.
+    """
+    datas = pd.to_datetime(['2020-03-01 10:00', '2020-03-01 11:00',   # 5 + 5 = 10 em 2 h
+                            '2020-03-09 10:00', '2020-03-20 10:00'])  # isoladas pela falha
+    df = pd.DataFrame({'precipitacao': [5, 5, 40, 40]}, index=datas)
+    maximas = calculate_annual_maxima(df, duration=2)
+    # Contando linhas, 40 + 40 = 80 mm; em horas de relogio, so 5 + 5 = 10 mm e uma janela completa
+    assert maximas.loc[2020] == pytest.approx(10)
+    assert calculate_annual_maxima(df, duration=1).loc[2020] == pytest.approx(40)
+
+def test_maxima_anual_ignora_horas_sem_dado():
+    """Horas com NaN (falha registrada) nao contam como zero nem completam a janela."""
+    datas = pd.date_range('2020-06-01 00:00', periods=4, freq='h')
+    df = pd.DataFrame({'precipitacao': [3, np.nan, 20, 4]}, index=datas)
+    maximas = calculate_annual_maxima(df, duration=2)
+    assert maximas.loc[2020] == pytest.approx(24)
+
 def _serie_a_partir_de_log(valores_log, ano_inicial=1980):
     """Monta uma Serie de maximas anuais (mm) a partir de valores em escala log10."""
     valores = 10 ** np.asarray(valores_log)

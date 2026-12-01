@@ -9,6 +9,8 @@ def load_data(uploaded_file):
         df_raw["precipitacao"] = pd.to_numeric(
             df_raw["precipitacao"].astype(str).str.replace(",", "."), errors='coerce'
         )
+        # Precipitacao negativa nao existe: e codigo de falha (o INMET usa -9999).
+        df_raw.loc[df_raw["precipitacao"] < 0, "precipitacao"] = float("nan")
     else:
         raise ValueError("Coluna 'precipitacao' nao encontrada.")
 

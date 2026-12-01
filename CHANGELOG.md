@@ -24,7 +24,7 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos quatro pontos abai
 - Alertas de faixa de aplicabilidade para os métodos de Kirpich (área, declividade e comprimento) e Giandotti (área), conforme Silveira (2005). Os alertas não bloqueiam o cálculo. A aba de Kirpich passa a pedir a área da bacia.
 - Nota na aba de Giandotti: método para bacias maiores, incluído para comparação didática.
 - Manual (`docs/manual.md`): método de Giandotti e sua correção, faixas de aplicabilidade e procedimento dos testes de aderência.
-- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 77 testes).
+- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 81 testes).
 
 ### Alterado
 
@@ -41,6 +41,9 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos quatro pontos abai
 - `tests/test_imports.py` falhava com `pytest` puro (`No module named 'pluviah'`); corrigido com `pytest.ini`.
 - Aviso de descontinuação do SciPy no teste de Anderson-Darling.
 - A aba "Curvas IDF" falhava ao salvar o gráfico para o relatório PDF (`write_image` do Plotly exige o pacote Kaleido e um navegador instalado, ausentes do `requirements.txt`). O gráfico do PDF agora é gerado com Matplotlib.
+- Máximas anuais em séries com falhas: a soma móvel contava linhas, e não horas, de modo que uma janela de "2 h" podia somar registros separados por dias de falha. A janela agora é de tempo de relógio e só entram janelas completas. Em séries sem falhas o resultado não muda.
+- O cache das máximas anuais no painel ignorava a série (parâmetro `_df`): ao carregar outro CSV na mesma sessão, as máximas exibidas eram as do arquivo anterior.
+- Valores negativos de precipitação (o INMET usa -9999 para falha) eram lidos como chuva; agora são tratados como falha.
 
 ## Planejado para a v1.2.0
 

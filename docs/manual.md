@@ -70,6 +70,14 @@ A comparação acima isola o efeito da expressão. Na prática a diferença depe
 
 ## Curvas IDF
 
+### Máximas anuais e falhas na série
+
+Para cada duração D (1, 2, 3, 6, 12 ou 24 h), o PLUVIAH calcula a soma móvel da precipitação em janelas de D horas de relógio e toma o maior valor de cada ano civil. Só entram janelas completas, isto é, com todos os registros esperados para a duração (o intervalo de registro é inferido da série, normalmente 1 h). Horas ausentes no arquivo ou com valor vazio são tratadas como falha: não contam como chuva zero e não completam uma janela.
+
+Por isso, **não preencha falhas com zero** antes de carregar o arquivo. Uma falha preenchida com zero vira "hora sem chuva" e pode esconder a máxima do ano. No banco do INMET as falhas aparecem como campo vazio ou -9999; o PLUVIAH trata campo vazio e qualquer valor negativo como falha.
+
+A máxima de um ano com muitas falhas é um limite inferior da verdadeira máxima. O PLUVIAH não descarta anos automaticamente; cabe ao usuário avaliar a cobertura de cada ano antes do ajuste.
+
 ### Testes de aderência
 
 Para cada distribuição ajustada (Gumbel, Log-Pearson III e GEV) o PLUVIAH apresenta o p-valor de dois testes de aderência: **Kolmogorov-Smirnov (K-S)** e **Anderson-Darling (A-D)**. O A-D dá mais peso às caudas da distribuição, que é a região de interesse para chuvas de projeto.

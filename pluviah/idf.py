@@ -24,10 +24,32 @@ def _teste_aderencia(dist, dados, params_ajustados, n_mc):
         resultado[f"{estatistica}_p"] = res.pvalue
     return resultado
 
+def _passo_horas(indice):
+    """
+    Intervalo de registro da serie, em horas: o menor intervalo positivo entre registros
+    (falhas so aumentam os intervalos, entao o menor e o passo do registrador).
+    Retorna 1 h se nao der para inferir.
+    """
+    if len(indice) < 2:
+        return 1.0
+    difs = pd.Series(indice).diff().dropna()
+    difs = difs[difs > pd.Timedelta(0)]
+    return difs.min() / pd.Timedelta(hours=1) if len(difs) else 1.0
+
 def calculate_annual_maxima(df, duration):
-    """Calcula as maximas anuais para uma dada duracao."""
-    accumulated = df["precipitacao"].rolling(window=duration, min_periods=1).sum()
-    annual_maxima = accumulated.groupby(df.index.year).max().dropna()
+    """
+    Calcula as maximas anuais para uma dada duracao (em horas).
+
+    A janela movel e de tempo de relogio ("{duration}h"), nao de numero de linhas: quando a
+    serie tem falhas (horas ausentes ou NaN), uma janela nunca junta registros separados pela
+    falha. So entram janelas completas, isto e, com todos os registros esperados para a
+    duracao, de acordo com o intervalo de registro da serie.
+    """
+    chuva = df["precipitacao"]
+    n_esperado = max(1, int(round(duration / _passo_horas(chuva.index))))
+    janela = chuva.rolling(f"{duration}h")
+    accumulated = janela.sum().where(janela.count() >= n_esperado)
+    annual_maxima = accumulated.groupby(chuva.index.year).max().dropna()
     return annual_maxima
 
 def calculate_idf_curves(series, duration, trs_np, n_mc=N_MC_ADERENCIA):

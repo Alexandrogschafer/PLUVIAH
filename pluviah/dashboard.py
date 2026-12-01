@@ -78,8 +78,10 @@ def cached_load_data(uploaded_file):
     return load_data(uploaded_file)
 
 @st.cache_data
-def cached_calculate_annual_maxima(_df, duration):
-    return calculate_annual_maxima(_df, duration)
+def cached_calculate_annual_maxima(df, duration):
+    # df sem sublinhado: o cache precisa considerar a serie, senao um CSV novo
+    # na mesma sessao devolveria as maximas do arquivo anterior.
+    return calculate_annual_maxima(df, duration)
 
 @st.cache_data
 def cached_calculate_idf_curves(series, duration, trs_np):
