@@ -47,6 +47,7 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos cinco pontos abaix
 - Máximas anuais em séries com falhas: a soma móvel contava linhas, e não horas, de modo que uma janela de "2 h" podia somar registros separados por dias de falha. A janela agora é de tempo de relógio e só entram janelas completas. Em séries sem falhas o resultado não muda.
 - O cache das máximas anuais no painel ignorava a série (parâmetro `_df`): ao carregar outro CSV na mesma sessão, as máximas exibidas eram as do arquivo anterior.
 - Valores negativos de precipitação (o INMET usa -9999 para falha) eram lidos como chuva; agora são tratados como falha.
+- Faixas de aplicabilidade de Kirpich conferidas na fonte (Silveira, 2005, Tabela 7): declividade de 0,03 a 0,10 m/m (antes 0,02 a 0,09) e comprimento até 1,2 km (antes 0,10 a 1,19 km). A faixa de área de Giandotti (170 a 70.000 km²) passa a citar a fonte correta, Grimaldi et al. (2010); Silveira (2005) não a informa. Os alertas mudam; os valores de Tc não.
 - Ajuste da GEV: partindo do chute padrão, o otimizador do SciPy às vezes parava longe do máximo da verossimilhança (com as máximas de 6 h de Bagé, ξ ≈ 6,9 e TR 5 anos com cerca de 12.600 mm). O ajuste agora parte também da Gumbel ajustada e fica com o resultado de maior verossimilhança.
 
 ## Planejado para a v1.2.0

@@ -14,10 +14,14 @@ COBERTURA_MINIMA_ANO = 90.0  # % mínimo de registros (horas) com dado para o an
 N_MIN_GEV = 30               # abaixo deste número de anos o painel avisa que a forma (ξ) da GEV é instável
 
 # Faixas de aplicabilidade dos métodos de tempo de concentração (mínimo, máximo)
-# Fonte: Kirpich (1940) e Giandotti (1934), conforme Silveira (2005), RBRH v.10, n.1, p.5-23
+# Kirpich: características das bacias de origem segundo Silveira (2005), RBRH v.10, n.1,
+#   p.5-23 (Tabela 7 e texto): bacias de Ramser de 0,5 a 45 ha, declividade de 3 a 10%,
+#   talvegue < 1,2 km (sem limite inferior de comprimento na fonte).
+# Giandotti: bacias de 170 a 70.000 km², segundo Grimaldi et al. (2010); Silveira (2005)
+#   não informa a faixa de origem dessa fórmula.
 KIRPICH_FAIXA_AREA_KM2 = (0.005, 0.45)
-KIRPICH_FAIXA_DECLIVIDADE_M_M = (0.02, 0.09)
-KIRPICH_FAIXA_COMPRIMENTO_KM = (0.10, 1.19)
+KIRPICH_FAIXA_DECLIVIDADE_M_M = (0.03, 0.10)
+KIRPICH_FAIXA_COMPRIMENTO_KM = (0.0, 1.2)
 GIANDOTTI_FAIXA_AREA_KM2 = (170.0, 70000.0)
 
 # Diâmetros nominais comerciais de tubos de concreto para águas pluviais (mm)

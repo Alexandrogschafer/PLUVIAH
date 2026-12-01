@@ -453,7 +453,7 @@ elif pagina_selecionada == "Tempo de Concentração":
                 tc_min = calcular_tc_giandotti(A_giandotti, L_giandotti, H_giandotti)
                 st.success(f"Tempo de concentração (Giandotti): **{tc_min:.2f} minutos**")
                 for alerta in verificar_faixa_giandotti(A_giandotti):
-                    st.warning(f"{alerta} O resultado foi calculado, mas deve ser usado com cautela (Giandotti, 1934; Silveira, 2005).")
+                    st.warning(f"{alerta} O resultado foi calculado, mas deve ser usado com cautela (Giandotti, 1934; Grimaldi et al., 2010).")
                 st.session_state["tc_min"] = tc_min
             else:
                 st.warning("A altitude média da bacia deve ser maior que a cota do exutório (H > 0).")

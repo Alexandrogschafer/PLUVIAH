@@ -9,11 +9,11 @@ Os métodos de tempo de concentração são empíricos e valem para o tipo de ba
 | Método | Grandeza | Faixa |
 |---|---|---|
 | Kirpich (1940) | área da bacia | 0,005 a 0,45 km² |
-| Kirpich (1940) | declividade | 0,02 a 0,09 m/m |
-| Kirpich (1940) | comprimento do curso d'água | 0,10 a 1,19 km |
+| Kirpich (1940) | declividade | 0,03 a 0,10 m/m |
+| Kirpich (1940) | comprimento do curso d'água | até 1,2 km |
 | Giandotti (1934) | área da bacia | 170 a 70.000 km² |
 
-Fonte: Kirpich (1940) e Giandotti (1934), conforme Silveira (2005), RBRH v.10, n.1, p.5-23. Os limites ficam em `pluviah/config.py`.
+Fontes: para Kirpich, as características das bacias de origem compiladas por Silveira (2005), RBRH v.10, n.1, p.5-23 (Tabela 7 e texto: bacias de Ramser com 0,5 a 45 ha, declividade de 3 a 10% e talvegue menor que 1,2 km). Para Giandotti, Grimaldi, Petroselli, Nardi e Tauro (2010), *Analisi critica dei metodi di stima del tempo di corrivazione*, XXXII Convegno Nazionale di Idraulica e Costruzioni Idrauliche, Palermo. Silveira (2005) registra que as condições de obtenção da fórmula de Giandotti não são documentadas nas fontes que consultou. Os limites ficam em `pluviah/config.py`.
 
 A área da bacia não entra na fórmula de Kirpich; a aba a solicita apenas para essa verificação.
 

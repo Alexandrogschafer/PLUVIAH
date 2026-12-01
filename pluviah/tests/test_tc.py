@@ -79,7 +79,7 @@ def test_faixa_kirpich_fora():
     """
     Cada grandeza fora da faixa gera o seu alerta; o cálculo do Tc não é bloqueado.
     """
-    # Área de 2 km² (máximo 0,45), comprimento de 3 km (máximo 1,19) e declividade de 0,005 (mínimo 0,02)
+    # Área de 2 km² (máximo 0,45), comprimento de 3 km (máximo 1,2) e declividade de 0,005 (mínimo 0,03)
     alertas = verificar_faixa_kirpich(A_km2=2.0, L_m=3000, i_m_per_m=0.005)
     assert len(alertas) == 3
     assert "Área" in alertas[0] and "Declividade" in alertas[1] and "Comprimento" in alertas[2]
@@ -94,8 +94,10 @@ def test_faixa_kirpich_limites_sao_inclusivos():
     """
     Os valores exatamente nos limites da faixa são aceitos.
     """
-    assert verificar_faixa_kirpich(A_km2=0.005, L_m=100, i_m_per_m=0.02) == []
-    assert verificar_faixa_kirpich(A_km2=0.45, L_m=1190, i_m_per_m=0.09) == []
+    assert verificar_faixa_kirpich(A_km2=0.005, L_m=100, i_m_per_m=0.03) == []
+    assert verificar_faixa_kirpich(A_km2=0.45, L_m=1200, i_m_per_m=0.10) == []
+    # Declividade de 0,02 m/m fica abaixo da faixa de origem (3 a 10%)
+    assert len(verificar_faixa_kirpich(A_km2=0.10, L_m=500, i_m_per_m=0.02)) == 1
 
 def test_faixa_giandotti_dentro():
     """
