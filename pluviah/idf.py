@@ -78,6 +78,28 @@ def selecionar_anos(maximas, cobertura, cobertura_minima):
     usar = cob >= cobertura_minima
     return maximas[usar], maximas[~usar]
 
+def _ajustar_gev(dados, mu_gumbel, beta_gumbel):
+    """
+    Ajuste da GEV por maxima verossimilhanca a partir de mais de um ponto de partida.
+
+    O otimizador do SciPy, partindo do chute padrao, as vezes para longe do maximo da
+    verossimilhanca e devolve uma forma absurda (ex.: xi ~ 7, com quantis de milhoes de mm).
+    Por isso o ajuste e feito tambem a partir da Gumbel ajustada (c = 0) e fica o resultado
+    de maior log-verossimilhanca. Retorna (c, loc, scale) na convencao do SciPy (c = -xi).
+    """
+    candidatos = [genextreme.fit(dados)]
+    try:
+        candidatos.append(genextreme.fit(dados, 0.0, loc=mu_gumbel, scale=beta_gumbel))
+    except Exception:
+        pass
+
+    def log_verossimilhanca(params):
+        c, loc, scale = params
+        valor = genextreme.logpdf(dados, c, loc=loc, scale=scale).sum()
+        return valor if np.isfinite(valor) else -np.inf
+
+    return max(candidatos, key=log_verossimilhanca)
+
 def aviso_gev_serie_curta(n_anos, params_gev, n_min=N_MIN_GEV, simbolo_xi="ξ"):
     """
     Texto de aviso quando a GEV foi ajustada com menos de n_min anos (None se nao ha aviso).
@@ -122,7 +144,7 @@ def calculate_idf_curves(series, duration, trs_np, n_mc=N_MC_ADERENCIA):
     # Ajuste por maxima verossimilhanca. O SciPy usa o parametro de forma c = -xi;
     # aqui se reporta xi (convencao usual em hidrologia): xi > 0 cauda pesada (Frechet),
     # xi = 0 Gumbel, xi < 0 cauda limitada (Weibull).
-    c_gev, loc_gev, scale_gev = genextreme.fit(series.values)
+    c_gev, loc_gev, scale_gev = _ajustar_gev(series.values, mu_g, beta_g)
     intensities_gev = [genextreme.ppf(1 - 1/tr, c_gev, loc=loc_gev, scale=scale_gev) for tr in trs_np]
     aderencia_gev = _teste_aderencia(
         genextreme, series.values, {"c": c_gev, "loc": loc_gev, "scale": scale_gev}, n_mc

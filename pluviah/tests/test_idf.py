@@ -390,3 +390,19 @@ def test_aviso_gev_so_para_serie_curta():
     assert "16 anos" in aviso_gev_serie_curta(16, params, n_min=30)
     assert aviso_gev_serie_curta(30, params, n_min=30) is None
     assert aviso_gev_serie_curta(16, None, n_min=30) is None
+
+
+def test_gev_nao_diverge_com_maximas_reais_de_6h():
+    """
+    Regressao: maximas anuais de 6 h da estacao INMET A827 (Bage, 2007-2023 sem 2016).
+    Partindo do chute padrao do SciPy, o ajuste parava em xi ~ 6,9 (TR 5 anos com ~12.600 mm).
+    Com o ajuste a partir de mais de um ponto, a forma fica na faixa usual e o quantil e plausivel.
+    """
+    maximas = [37.8, 76.0, 76.2, 51.0, 51.8, 55.4, 68.6, 95.8, 105.6, 97.0, 52.0, 152.6,
+               66.2, 75.4, 68.6, 58.4]
+    serie = pd.Series(maximas, index=range(2007, 2007 + len(maximas)))
+    res = calculate_idf_curves(serie, 6, np.array([2, 5, 10, 25, 50, 100]), n_mc=N_MC_TESTE)
+    df_idf, params_gev = res[0], res[6]
+    assert -0.5 < params_gev["xi"] < 0.5
+    p100 = df_idf["GEV_6h (mm)"].iloc[-1]
+    assert max(maximas) < p100 < 400

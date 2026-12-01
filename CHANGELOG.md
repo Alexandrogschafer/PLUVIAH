@@ -27,7 +27,7 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos cinco pontos abaix
 - Aviso quando a GEV é ajustada com menos de 30 anos (parâmetro de forma pouco confiável), no painel e no relatório PDF.
 - Nota na aba de Giandotti: método para bacias maiores, incluído para comparação didática.
 - Manual (`docs/manual.md`): método de Giandotti e sua correção, faixas de aplicabilidade e procedimento dos testes de aderência.
-- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 86 testes).
+- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 87 testes).
 
 ### Alterado
 
@@ -47,6 +47,7 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos cinco pontos abaix
 - Máximas anuais em séries com falhas: a soma móvel contava linhas, e não horas, de modo que uma janela de "2 h" podia somar registros separados por dias de falha. A janela agora é de tempo de relógio e só entram janelas completas. Em séries sem falhas o resultado não muda.
 - O cache das máximas anuais no painel ignorava a série (parâmetro `_df`): ao carregar outro CSV na mesma sessão, as máximas exibidas eram as do arquivo anterior.
 - Valores negativos de precipitação (o INMET usa -9999 para falha) eram lidos como chuva; agora são tratados como falha.
+- Ajuste da GEV: partindo do chute padrão, o otimizador do SciPy às vezes parava longe do máximo da verossimilhança (com as máximas de 6 h de Bagé, ξ ≈ 6,9 e TR 5 anos com cerca de 12.600 mm). O ajuste agora parte também da Gumbel ajustada e fica com o resultado de maior verossimilhança.
 
 ## Planejado para a v1.2.0
 
