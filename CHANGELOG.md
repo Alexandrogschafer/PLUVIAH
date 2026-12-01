@@ -43,9 +43,12 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos seis pontos abaixo
 - **C ponderado** pelas superfícies da bacia, com tabela de faixas de referência, na aba Vazão de Projeto.
 - **Hidrograma pelo método SCS** (nova aba): chuva efetiva pelo CN sobre o hietograma de blocos alternados e hidrograma unitário triangular do NRCS; a vazão de pico pode ser adotada como vazão de projeto.
 - **Reservatório de detenção** (nova aba): volume pelo método da curva envelope (Silveira e Goldenfum, 2007), com vazão de saída de pré-urbanização ou informada.
+- **Sarjetas e bocas de lobo** (nova aba): capacidade da sarjeta pela equação do HEC-22 com fator de redução por declividade e capacidade de bocas de lobo de guia (DAEE/CETESB, 1980).
+- **Normas e Referências** (nova aba): leis federais, normas ABNT e manuais técnicos de drenagem, e as tabelas de uso diário com fonte — período de retorno, C, CN, n de Manning, velocidades e critérios de rede.
+- **Tabelas de referência nos cálculos**: períodos de retorno na Chuva de Projeto; C da SUDERHSA (2002) no C ponderado; CN por uso e tipo de solo no Hidrograma (SCS); verificação de velocidade mínima e máxima em condutos e de velocidade máxima por revestimento em canais; vazão de restrição de regulamentos (Curitiba e Porto Alegre) na Detenção.
 - **Exportação** das tabelas (máximas anuais, cobertura, IDF, posições de plotagem, comparação equação × curvas, hietograma, cenários) em CSV (padrão brasileiro) e Excel (nova dependência: `openpyxl>=3.1`).
 - Manual (`docs/manual.md`): método de Giandotti e sua correção, faixas de aplicabilidade e procedimento dos testes de aderência.
-- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 117 testes).
+- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 127 testes).
 
 ### Alterado
 

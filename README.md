@@ -20,6 +20,8 @@ Ele integra, em um único ambiente, com a explicação de cada etapa e a memóri
 * Vazão de projeto pelo Método Racional (com C ponderado) e hidrograma pelo método SCS (CN e hidrograma unitário triangular)
 * Dimensionamento de condutos circulares (diâmetros comerciais) e canais abertos (Manning)
 * Pré-dimensionamento de reservatório de detenção (curva envelope)
+* Capacidade de sarjetas e bocas de lobo
+* Aba de normas e referências (leis, normas ABNT, manuais) e tabelas de uso diário com fonte: TR, C, CN, n de Manning, velocidades e critérios de rede
 * Comparação de cenários, exportação das tabelas (CSV e Excel) e relatório em PDF
 
 ---

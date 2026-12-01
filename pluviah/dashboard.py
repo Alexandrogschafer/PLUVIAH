@@ -24,6 +24,10 @@ from tc_metodos import comparar_metodos, K_DNOS, N_KERBY
 from diagnosticos import grubbs_beck, mann_kendall, consistencia_entre_duracoes
 from scs import hidrograma as hidrograma_scs
 from detencao import volume_curva_envelope
+from referencias import (TR_RECOMENDADO, C_SUDERHSA, CN_SUDERHSA, GRUPOS_SOLO, N_MANNING_REF, V_MIN_GALERIA,
+                         V_MAX_GALERIA, V_MAX_REVESTIMENTO, CRITERIOS_REDE, REDUCAO_BOCA_LOBO, VAZAO_RESTRICAO, NORMAS,
+                         FATOR_SARJETA)
+from microdrenagem import capacidade_sarjeta, largura_para_vazao, fator_reducao_sarjeta, boca_de_lobo_guia
 from manning import (
     dimensionar_conduto_circular, diametro_teorico_circular, geom_circular_parcial,
     q_manning_circular_cheia, geom_trapezio, manning_Q, froude, tau_medio,
@@ -177,13 +181,13 @@ with st.sidebar:
         menu_title=None,
         options=[
             "Visão Geral", "Curvas IDF", "Equação IDF", "Tempo de Concentração", "Chuva de Projeto",
-            "Hietograma", "Vazão de Projeto", "Hidrograma (SCS)", "Condutos Circulares", "Canais Abertos",
-            "Detenção", "Cenários", "Relatório PDF"
+            "Hietograma", "Vazão de Projeto", "Sarjetas e Bocas de Lobo", "Hidrograma (SCS)", "Condutos Circulares",
+            "Canais Abertos", "Detenção", "Cenários", "Normas e Referências", "Relatório PDF"
         ],
         icons=[
             "bar-chart-line", "moisture", "graph-up", "stopwatch", "cloud-rain-heavy",
-            "bar-chart-steps", "calculator", "graph-down", "arrows-angle-contract", "water",
-            "box-seam", "sliders", "file-earmark-pdf"
+            "bar-chart-steps", "calculator", "signpost-split", "graph-down", "arrows-angle-contract",
+            "water", "box-seam", "sliders", "journal-bookmark", "file-earmark-pdf"
         ],
         default_index=0,
         styles={
@@ -649,7 +653,9 @@ elif pagina_selecionada == "Tempo de Concentração":
         "o exutório. No Método Racional, a chuva de projeto tem **duração igual a tc**: chuvas mais curtas não "
         "fazem a bacia inteira contribuir; mais longas têm intensidade menor. As fórmulas são **empíricas** e "
         "valem para bacias parecidas com aquelas em que foram obtidas — por isso o PLUVIAH avisa quando os dados "
-        "estão fora da faixa de origem."
+        "estão fora da faixa de origem.\n\n"
+        "Em trechos de cabeceira de redes de microdrenagem, é usual adotar um tempo de concentração inicial de "
+        "**10 minutos** (SUDERHSA, 2002, seção 6.3.2), que pode ser superestimado em áreas muito impermeáveis e íngremes."
     )
     metodo_tc = st.selectbox("Selecione o método de cálculo:", ["Kirpich", "Giandotti", "Comparar métodos (Silveira, 2005)"])
 
@@ -777,6 +783,10 @@ elif pagina_selecionada == "Chuva de Projeto":
         "para a duração em que ela foi ajustada."
     )
     fontes = ["Equação de chuvas intensas", "Distribuição ajustada (aba Curvas IDF)"]
+    with st.expander("Que período de retorno usar?"):
+        st.caption("Valores usuais na literatura técnica brasileira. Regulamentos municipais e exigências do órgão "
+                   "financiador prevalecem; veja também a aba Normas e Referências.")
+        st.dataframe(TR_RECOMENDADO, hide_index=True, use_container_width=True)
     fonte = st.radio("Fonte da intensidade:", fontes, index=0 if eq_atual() else 1, key="chuva_fonte")
 
     with st.container(border=True):
@@ -908,13 +918,19 @@ elif pagina_selecionada == "Vazão de Projeto":
 
     with st.expander("Calcular C ponderado pelas superfícies da bacia"):
         st.caption("Informe a área de cada tipo de superfície e o C adotado, dentro da faixa de referência. "
-                   "C = Σ(Cᵢ·Aᵢ) / ΣAᵢ. Faixas usuais de textos de hidrologia (reproduzidas no TxDOT Hydraulic "
-                   "Design Manual, Tabela 4-10).")
-        ref = pd.DataFrame(C_REFERENCIA, columns=["Superfície", "C mínimo", "C máximo"])
-        base = ref.assign(**{"Área (ha)": 0.0, "C adotado": ((ref["C mínimo"] + ref["C máximo"]) / 2).round(2)})
+                   "C = Σ(Cᵢ·Aᵢ) / ΣAᵢ.")
+        tabela_c = st.radio("Tabela de referência:", ["SUDERHSA (2002), Manual de Drenagem Urbana da RMC, Tab. 4.1",
+                                                      "Faixas usuais (TxDOT Hydraulic Design Manual, Tab. 4-10)"],
+                            key="c_tabela")
+        if tabela_c.startswith("SUDERHSA"):
+            ref = pd.DataFrame(C_SUDERHSA, columns=["Superfície", "C recomendado", "C mínimo", "C máximo"])
+            base = ref.assign(**{"Área (ha)": 0.0, "C adotado": ref["C recomendado"]})
+        else:
+            ref = pd.DataFrame(C_REFERENCIA, columns=["Superfície", "C mínimo", "C máximo"])
+            base = ref.assign(**{"Área (ha)": 0.0, "C adotado": ((ref["C mínimo"] + ref["C máximo"]) / 2).round(2)})
         editado = st.data_editor(base[["Superfície", "C mínimo", "C máximo", "C adotado", "Área (ha)"]],
                                  disabled=["Superfície", "C mínimo", "C máximo"], hide_index=True,
-                                 use_container_width=True, key="c_editor")
+                                 use_container_width=True, key=f"c_editor_{tabela_c[:3]}")
         usadas = editado[editado["Área (ha)"] > 0]
         if not usadas.empty:
             Cp = c_ponderado(usadas["Área (ha)"], usadas["C adotado"])
@@ -950,6 +966,88 @@ elif pagina_selecionada == "Vazão de Projeto":
         st.success(f"**Vazão de projeto estimada: {st.session_state['q_projeto']:.3f} m³/s**")
         mostrar_memoria(st.session_state["vazao_memoria"], "Vazão de projeto")
 
+# --- ABA: SARJETAS E BOCAS DE LOBO ---
+elif pagina_selecionada == "Sarjetas e Bocas de Lobo":
+    st.markdown("## <i class='fas fa-road'></i> Sarjetas e Bocas de Lobo", unsafe_allow_html=True)
+    explicar(
+        "Na microdrenagem, a água escoa primeiro pela **sarjeta**, junto ao meio-fio, até ser captada pelas **bocas "
+        "de lobo** e levada às galerias. A sarjeta tem capacidade limitada pela largura de alagamento aceitável na "
+        "via. Quando a vazão acumulada passa dessa capacidade, é preciso uma boca de lobo.\n\n"
+        "**Capacidade da sarjeta** (seção triangular, equação de Manning modificada do HEC-22): "
+        "Q = (0,376/n)·Sx^(5/3)·SL^(1/2)·T^(8/3), com Sx a declividade transversal da via, SL a longitudinal e T a "
+        "largura de alagamento; a lâmina junto ao meio-fio é y = T·Sx. Na prática, a capacidade teórica é reduzida "
+        "por um **fator** que depende de SL (obstruções e sedimentos em ruas planas; velocidade excessiva em ruas "
+        "íngremes; DAEE/CETESB, 1980).\n\n"
+        "**Boca de lobo de guia**: Q = 1,7·L·y^(3/2) (L, comprimento da abertura; y, lâmina na entrada), também "
+        "multiplicada por uma fração que considera obstruções."
+    )
+    with st.container(border=True):
+        st.markdown("##### Sarjeta")
+        c1, c2, c3, c4 = st.columns(4)
+        n_sj = c1.number_input("n de Manning", 0.010, 0.050, 0.016, format="%.3f", key="sj_n",
+                               help="Asfalto liso 0,013; rugoso 0,016; vias públicas 0,017 (SUDERHSA, 2002).")
+        Sx_sj = c2.number_input("Declividade transversal Sx (m/m)", 0.005, 0.10, 0.03, format="%.3f", key="sj_Sx")
+        SL_sj = c3.number_input("Declividade longitudinal SL (m/m)", 0.001, 0.20, 0.01, format="%.3f", key="sj_SL")
+        h_guia = c4.number_input("Altura do meio-fio (m)", 0.05, 0.30, 0.15, format="%.2f", key="sj_h")
+        c1, c2 = st.columns(2)
+        T_sj = c1.number_input("Largura de alagamento admitida T (m)", 0.1, 10.0, 2.0, step=0.1, key="sj_T",
+                               help="Largura da faixa da pista que pode ficar alagada; definida pelo regulamento local.")
+        Q_sj = c2.number_input("Vazão afluente à sarjeta (m³/s)", min_value=0.0, value=0.030, format="%.3f", key="sj_Q",
+                               help="Vazão que chega à sarjeta no trecho analisado (Método Racional com a área que "
+                                    "contribui até este ponto), não a vazão de toda a bacia.")
+    y_sj = T_sj * Sx_sj
+    Q_teor = capacidade_sarjeta(n_sj, Sx_sj, SL_sj, T_sj)
+    f_red = fator_reducao_sarjeta(SL_sj)
+    Q_adm = Q_teor * f_red
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Lâmina junto ao meio-fio", f"{y_sj * 100:.1f} cm")
+    c2.metric("Capacidade teórica", f"{Q_teor * 1000:.0f} L/s")
+    c3.metric("Capacidade admissível", f"{Q_adm * 1000:.0f} L/s", help=f"Fator de redução {f_red:.2f} para SL = {SL_sj:.1%}.")
+    if y_sj > h_guia:
+        st.error("A lâmina passa da altura do meio-fio: reduza a largura de alagamento.")
+    if Q_sj > 0:
+        T_nec = largura_para_vazao(Q_sj / f_red, n_sj, Sx_sj, SL_sj)
+        if Q_sj <= Q_adm:
+            st.success(f"A sarjeta conduz a vazão afluente ({Q_sj * 1000:.0f} L/s); largura de alagamento resultante: "
+                       f"{largura_para_vazao(Q_sj, n_sj, Sx_sj, SL_sj):.2f} m (sem redução).")
+        else:
+            st.warning(f"A vazão afluente ({Q_sj * 1000:.0f} L/s) passa da capacidade admissível. Seria preciso alagar "
+                       f"{T_nec:.2f} m da pista; preveja uma boca de lobo antes deste ponto.")
+    with st.expander("Fatores de redução pela declividade longitudinal (DAEE/CETESB, 1980)"):
+        st.dataframe(pd.DataFrame([(f"{a * 100:g}%", f) for a, f in FATOR_SARJETA],
+                                  columns=["Declividade longitudinal", "Fator de redução"]), hide_index=True)
+        st.caption("Entre os valores tabelados, o PLUVIAH interpola linearmente. Fonte: DAEE/CETESB (1980), "
+                   "reproduzido em SUDERHSA (2002), Tabela 6.3.")
+
+    with st.container(border=True):
+        st.markdown("##### Boca de lobo de guia")
+        c1, c2, c3 = st.columns(3)
+        L_bl = c1.number_input("Comprimento da abertura L (m)", 0.3, 5.0, 1.0, step=0.1, key="bl_L")
+        y_bl = c2.number_input("Lâmina na entrada y (m)", 0.01, 0.30, float(round(min(y_sj, h_guia), 3)), format="%.3f", key="bl_y")
+        tipo_bl = c3.selectbox("Localização e tipo", [f"{a} — {b}" for a, b, _ in REDUCAO_BOCA_LOBO.itertuples(index=False)
+                                                      if "guia" in b.lower()], key="bl_tipo")
+        frac = float(REDUCAO_BOCA_LOBO[[f"{a} — {b}" == tipo_bl for a, b, _ in REDUCAO_BOCA_LOBO.itertuples(index=False)]]
+                     ["Fração da capacidade teórica"].iloc[0])
+        Q_bl = boca_de_lobo_guia(L_bl, y_bl)
+        c1, c2 = st.columns(2)
+        c1.metric("Capacidade teórica", f"{Q_bl * 1000:.0f} L/s")
+        c2.metric("Capacidade de projeto", f"{Q_bl * frac * 1000:.0f} L/s", help=f"Fração {frac:.0%} (DAEE/CETESB, 1980).")
+        if Q_sj > 0:
+            n_bl = int(np.ceil(Q_sj / (Q_bl * frac)))
+            st.caption(f"Para captar {Q_sj * 1000:.0f} L/s seriam necessárias {n_bl} boca(s) de lobo como esta.")
+        if y_bl > h_guia:
+            st.warning("A fórmula vale para lâmina até a altura da abertura.")
+        with st.expander("Frações da capacidade teórica das bocas de lobo (DAEE/CETESB, 1980)"):
+            st.dataframe(REDUCAO_BOCA_LOBO, hide_index=True, use_container_width=True)
+    mostrar_memoria([
+        "Sarjeta (HEC-22): Q = (0,376/n)·Sx^(5/3)·SL^(1/2)·T^(8/3)",
+        f"Q = (0,376/{num(n_sj, 3)}) × {num(Sx_sj, 3)}^(5/3) × {num(SL_sj, 3)}^(1/2) × {num(T_sj, 2)}^(8/3) = {num(Q_teor, 4)} m³/s",
+        f"Lâmina y = T·Sx = {num(y_sj, 3)} m; fator de redução para SL = {num(SL_sj * 100, 1)}%: {num(f_red)}; "
+        f"capacidade admissível = {num(Q_adm, 4)} m³/s",
+        f"Boca de lobo de guia: Q = 1,7·L·y^(3/2) = 1,7 × {num(L_bl, 2)} × {num(y_bl, 3)}^(3/2) = {num(Q_bl, 4)} m³/s; "
+        f"× {num(frac)} = {num(Q_bl * frac, 4)} m³/s",
+    ], "Sarjeta e boca de lobo")
+
 # --- ABA: HIDROGRAMA (SCS) ---
 elif pagina_selecionada == "Hidrograma (SCS)":
     st.markdown("## <i class='fas fa-chart-area'></i> Hidrograma de Projeto — Método SCS", unsafe_allow_html=True)
@@ -970,7 +1068,18 @@ elif pagina_selecionada == "Hidrograma (SCS)":
     else:
         tc = st.session_state.get("tc_min")
         c1, c2, c3 = st.columns(3)
-        CN_s = c1.number_input("Número de curva (CN)", 30.0, 100.0, 80.0, key="scs_CN")
+        with st.expander("Escolher o CN pela tabela (SUDERHSA, 2002, Tab. 4.3)"):
+            e1, e2 = st.columns([3, 2])
+            uso_cn = e1.selectbox("Uso do solo", list(CN_SUDERHSA["Uso do solo"]), key="cn_uso")
+            grupo_cn = e2.selectbox("Grupo hidrológico do solo", list(GRUPOS_SOLO), format_func=GRUPOS_SOLO.get, key="cn_grupo")
+            cn_tab = int(CN_SUDERHSA.loc[CN_SUDERHSA["Uso do solo"] == uso_cn, grupo_cn].item())
+            st.caption(f"CN = {cn_tab}. Para áreas com usos diferentes, use a média dos CN ponderada pela área.")
+            if st.button("Usar este CN"):
+                st.session_state["scs_CN"] = float(cn_tab)
+                st.rerun()
+            st.dataframe(CN_SUDERHSA, hide_index=True, use_container_width=True)
+        st.session_state.setdefault("scs_CN", 80.0)
+        CN_s = c1.number_input("Número de curva (CN)", min_value=30.0, max_value=100.0, key="scs_CN")
         A_s = c2.number_input("Área da bacia (km²)", min_value=0.001,
                               value=float(st.session_state.get("vazao_A") or 5.0) / 100.0, format="%.3f", key="scs_A")
         tc_s = c3.number_input("Tempo de concentração (min)", min_value=1.0,
@@ -1097,6 +1206,16 @@ elif pagina_selecionada == "Condutos Circulares":
                 c1.metric("Área da seção cheia", f"{A_cheia:.3f} m²")
                 c2.metric("Tensão de arraste média (seção cheia)", f"{tau:.2f} Pa")
 
+                if V < V_MIN_GALERIA:
+                    st.warning(f"Velocidade abaixo da mínima de autolimpeza usual ({V_MIN_GALERIA:.2f} m/s em galerias de "
+                               "concreto; SUDERHSA, 2002): risco de sedimentação. Considere maior declividade.")
+                elif V > V_MAX_GALERIA:
+                    st.warning(f"Velocidade acima da máxima usual ({V_MAX_GALERIA:.1f} m/s em galerias de concreto; "
+                               "SUDERHSA, 2002): risco de erosão. Considere poços de queda ou menor declividade.")
+                else:
+                    st.caption(f"Velocidade dentro da faixa usual para galerias de concreto ({V_MIN_GALERIA:.2f} a "
+                               f"{V_MAX_GALERIA:.1f} m/s; SUDERHSA, 2002). Recobrimento mínimo usual sem proteção "
+                               "estrutural: 1,0 m.")
                 if razao_yD is not None:
                     c1, c2 = st.columns(2)
                     c1.metric(f"Razão de enchimento na vazão de projeto (y/D, DN {dn_mm})", f"{razao_yD:.2f}")
@@ -1186,7 +1305,8 @@ elif pagina_selecionada == "Canais Abertos":
                     A, P, T = geom_trapezio(b, z, yn)
                     Fr = froude(q_dim_y, A, T)
                     regime = "Subcrítico" if yn > yc else "Supercrítico"
-                    st.session_state.update({'canal_yn': yn, 'canal_yc': yc, 'canal_regime': regime,
+                    st.session_state.update({'canal_V': q_dim_y / A if A > 0 else None,
+                                             'canal_yn': yn, 'canal_yc': yc, 'canal_regime': regime,
                                              'canal_memoria': memoria_canal(q_dim_y, b, z, S_canal, n_canal, yn, A, P, T, yc, Fr)})
                 else:
                     st.error("Não foi possível encontrar a profundidade.")
@@ -1198,6 +1318,21 @@ elif pagina_selecionada == "Canais Abertos":
             c1, c2 = st.columns(2)
             c1.metric("Profundidade Crítica (yc)", f"{st.session_state['canal_yc']:.3f} m")
             c2.metric("Regime de Escoamento", st.session_state['canal_regime'])
+            V_canal = st.session_state.get('canal_V')
+            if V_canal:
+                c1, c2 = st.columns(2)
+                c1.metric("Velocidade média", f"{V_canal:.2f} m/s")
+                rev = c2.selectbox("Revestimento (velocidade máxima admissível, DNIT IPR-724, Tab. 31)",
+                                   list(V_MAX_REVESTIMENTO), index=list(V_MAX_REVESTIMENTO).index("Concreto de cimento Portland"),
+                                   key="canal_rev")
+                v_lo, v_hi = V_MAX_REVESTIMENTO[rev]
+                faixa = f"{v_hi:.2f} m/s" if v_lo == v_hi else f"{v_lo:.2f} a {v_hi:.2f} m/s"
+                if V_canal > v_hi:
+                    st.warning(f"Velocidade acima da máxima admissível para {rev.lower()} ({faixa}): risco de erosão.")
+                elif V_canal > v_lo:
+                    st.info(f"Velocidade dentro da faixa-limite para {rev.lower()} ({faixa}): verifique as condições locais.")
+                else:
+                    st.success(f"Velocidade abaixo da máxima admissível para {rev.lower()} ({faixa}).")
             mostrar_memoria(st.session_state['canal_memoria'], "Canal aberto")
 
     with st.container(border=True):
@@ -1236,7 +1371,8 @@ elif pagina_selecionada == "Detenção":
                               value=float(st.session_state.get("vazao_A") or 5.0), key="det_A")
         C_d = c2.number_input("C após a urbanização", 0.05, 1.0, float(st.session_state.get("vazao_C") or 0.8), key="det_C")
         tr_d = c3.number_input("Período de retorno (anos)  ", min_value=1, value=10, key="det_tr")
-        modo_qs = st.radio("Vazão de saída (Qs):", ["Vazão de pré-urbanização (Método Racional)", "Valor informado"],
+        modo_qs = st.radio("Vazão de saída (Qs):", ["Vazão de pré-urbanização (Método Racional)",
+                                                    "Vazão específica de regulamento (L/s·ha)", "Valor informado"],
                            key="det_modo", horizontal=True)
         if modo_qs.startswith("Vazão de pré"):
             c1, c2 = st.columns(2)
@@ -1247,6 +1383,17 @@ elif pagina_selecionada == "Detenção":
             Qs = calcular_vazao_racional(C_pre, i_pre, A_d)
             st.caption(f"Qs = C·i·A/360 = {C_pre:.2f} × {i_pre:.1f} × {A_d:.2f} / 360 = **{Qs:.3f} m³/s** "
                        f"(i para t = {tc_pre:g} min e TR = {tr_d} anos).")
+        elif modo_qs.startswith("Vazão específica"):
+            opcoes_qe = list(VAZAO_RESTRICAO) + ["Outro valor"]
+            c1, c2 = st.columns(2)
+            reg = c1.selectbox("Regulamento", opcoes_qe, key="det_reg")
+            if reg == "Outro valor":
+                qe = c2.number_input("Vazão específica (L/s·ha)", min_value=0.0, value=20.0, key="det_qe")
+            else:
+                qe = VAZAO_RESTRICAO[reg][0]
+                c2.caption(f"Fonte: {VAZAO_RESTRICAO[reg][1]}. Confira o regulamento vigente do seu município.")
+            Qs = qe * A_d / 1000.0
+            st.caption(f"Qs = {qe:g} L/(s·ha) × {A_d:.2f} ha = **{Qs:.3f} m³/s**.")
         else:
             Qs = st.number_input("Vazão de saída Qs (m³/s)", min_value=0.0, value=0.1, format="%.3f", key="det_Qs")
         if st.button("Calcular Volume"):
@@ -1337,6 +1484,45 @@ elif pagina_selecionada == "Cenários":
                                 paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
             st.plotly_chart(fig_c, use_container_width=True)
             botoes_exportar(tab.round(4), f"cenarios_{param}")
+
+# --- ABA: NORMAS E REFERÊNCIAS ---
+elif pagina_selecionada == "Normas e Referências":
+    st.markdown("## <i class='fas fa-book'></i> Normas e Referências", unsafe_allow_html=True)
+    st.caption(
+        "Leis, normas técnicas e manuais mais usados em drenagem urbana no Brasil, e as tabelas de uso diário que o "
+        "PLUVIAH usa nos cálculos, com a fonte de cada uma. A situação das normas foi conferida em dezembro de 2026; "
+        "antes de usar em projeto, confirme a edição vigente no catálogo da ABNT e os regulamentos do seu município, "
+        "que prevalecem sobre os valores usuais da literatura."
+    )
+    tabs = st.tabs(["Normas e leis", "Período de retorno", "Coeficiente C", "Número de curva (CN)",
+                    "Manning (n)", "Velocidades", "Critérios de rede"])
+    with tabs[0]:
+        tipo_n = st.multiselect("Tipo", list(NORMAS["Tipo"].unique()), default=list(NORMAS["Tipo"].unique()), key="normas_tipo")
+        st.dataframe(NORMAS[NORMAS["Tipo"].isin(tipo_n)], hide_index=True, use_container_width=True)
+        botoes_exportar(NORMAS, "normas_e_referencias")
+    with tabs[1]:
+        st.dataframe(TR_RECOMENDADO, hide_index=True, use_container_width=True)
+    with tabs[2]:
+        st.markdown("**SUDERHSA (2002), Manual de Drenagem Urbana da RMC, Tabela 4.1**")
+        st.dataframe(pd.DataFrame(C_SUDERHSA, columns=["Superfície", "C recomendado", "C mínimo", "C máximo"]),
+                     hide_index=True, use_container_width=True)
+        st.markdown("**Faixas usuais (reproduzidas no TxDOT Hydraulic Design Manual, Tabela 4-10)**")
+        st.dataframe(pd.DataFrame(C_REFERENCIA, columns=["Superfície", "C mínimo", "C máximo"]),
+                     hide_index=True, use_container_width=True)
+    with tabs[3]:
+        st.markdown("**SUDERHSA (2002), Tabela 4.3** — bacias urbanas e suburbanas, condição de umidade média")
+        st.dataframe(CN_SUDERHSA, hide_index=True, use_container_width=True)
+        st.caption(" · ".join(GRUPOS_SOLO.values()))
+    with tabs[4]:
+        st.dataframe(N_MANNING_REF, hide_index=True, use_container_width=True)
+    with tabs[5]:
+        st.markdown(f"**Galerias de concreto:** mínima {V_MIN_GALERIA:.2f} m/s (autolimpeza) e máxima "
+                    f"{V_MAX_GALERIA:.1f} m/s (SUDERHSA, 2002); bueiros de concreto: máxima 4,5 m/s (DNIT, 2006).")
+        st.markdown("**Canais e valas — velocidade máxima admissível (DNIT, 2006, IPR-724, Tabela 31)**")
+        st.dataframe(pd.DataFrame([(k, f"{a:.2f}" if a == b else f"{a:.2f} a {b:.2f}") for k, (a, b) in V_MAX_REVESTIMENTO.items()],
+                                  columns=["Revestimento", "Velocidade máxima (m/s)"]), hide_index=True, use_container_width=True)
+    with tabs[6]:
+        st.dataframe(CRITERIOS_REDE, hide_index=True, use_container_width=True)
 
 # --- ABA: RELATÓRIO PDF ---
 elif pagina_selecionada == "Relatório PDF":

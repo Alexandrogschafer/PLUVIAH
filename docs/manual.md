@@ -205,3 +205,33 @@ O botão "Usar a série de exemplo", na aba Visão Geral, carrega a série horá
 - SILVEIRA, A. L. L.; GOLDENFUM, J. A. Metodologia generalizada para pré-dimensionamento de dispositivos de controle pluvial na fonte. *RBRH*, v. 12, n. 2, p. 157–168, 2007.
 - TEXAS DEPARTMENT OF TRANSPORTATION. *Hydraulic Design Manual*. Austin: TxDOT. Capítulo 4, Seção 12, Tabela 4-10.
 - USDA-NRCS. *National Engineering Handbook*, Part 630 Hydrology, Chapter 10 (Estimation of direct runoff from storm rainfall) e Chapter 16 (Hydrographs). Washington, DC: USDA, 2007.
+
+## Sarjetas e bocas de lobo
+
+**Sarjeta.** Para seção triangular de declividade transversal uniforme, o PLUVIAH usa a equação de Manning modificada do HEC-22 (FHWA, 2009): `Q = (Ku/n)·Sx^(5/3)·SL^(1/2)·T^(8/3)`, com Ku = 0,376 (SI), Sx a declividade transversal, SL a longitudinal e T a largura de alagamento (m); a lâmina junto ao meio-fio é `y = T·Sx`. A capacidade admissível é a teórica multiplicada pelo fator de redução do DAEE/CETESB (1980), reproduzido em SUDERHSA (2002, Tabela 6.3): 0,50 para SL = 0,4%; 0,80 de 1 a 3%; 0,50 para 5%; 0,40 para 6%; 0,27 para 8%; 0,20 para 10%. Entre os valores, o fator é interpolado linearmente.
+
+**Boca de lobo de guia.** `Q = 1,7·L·y^(3/2)` (SUDERHSA, 2002, eq. 6.5), com L o comprimento da abertura e y a lâmina na entrada, válida até a altura da abertura. A capacidade de projeto é uma fração da teórica (DAEE/CETESB, 1980; SUDERHSA, 2002, Tabela 6.4): 80% para bocas de guia.
+
+## Tabelas de referência e verificações
+
+Os valores abaixo aparecem na aba "Normas e Referências" e são usados nos cálculos:
+
+- **Período de retorno** por tipo de obra (SUDERHSA, 2002, Tabela 3.1; DNIT IPR-715, 2005; Ministério das Cidades, Manual da Ação 00TK, que exige TR mínimo de 25 anos na verificação da linha piezométrica da macrodrenagem). Mostrados na aba Chuva de Projeto.
+- **Coeficiente C** por superfície (SUDERHSA, 2002, Tabela 4.1), como alternativa às faixas do TxDOT no C ponderado.
+- **Número de curva CN** por uso do solo e grupo hidrológico A a D (SUDERHSA, 2002, Tabela 4.3), selecionável na aba Hidrograma (SCS).
+- **Coeficiente de Manning** para galerias e sarjetas (SUDERHSA, 2002, Tabela 6.2; DNIT IPR-724, 2006, Tabelas 26 e 27).
+- **Velocidades em galerias de concreto**: mínima de 0,75 m/s e máxima de 5,0 m/s (SUDERHSA, 2002, seção 6.2.2). A aba Condutos Circulares avisa quando a velocidade na vazão de projeto sai dessa faixa.
+- **Velocidades máximas em canais** por revestimento (DNIT IPR-724, 2006, Tabela 31). A aba Canais Abertos compara a velocidade calculada com a do revestimento escolhido.
+- **Critérios de rede**: diâmetro mínimo de 0,40 m, recobrimento mínimo de 1,00 m, espaçamento de poços de visita e tempo de concentração inicial de 10 min (SUDERHSA, 2002, cap. 6; DAEE/CETESB, 1980).
+- **Vazão de restrição** para o reservatório de detenção: 27 L/(s·ha) na Região Metropolitana de Curitiba (SUDERHSA, 2002) e 20,8 L/(s·ha) em Porto Alegre (PMPA/DEP, 2005; Decreto Municipal 15.371/2006).
+
+A aba lista também as leis federais (Leis 11.445/2007, 14.026/2020, 9.433/1997, 10.257/2001, 12.608/2012, 12.651/2012 e 14.904/2024; Norma de Referência ANA nº 12/2025), as normas ABNT (NBR 10844:1989, 8890:2020, 15396:2018, 15645:2020, 16085:2020, 17015:2023, 15527:2019 e 16416:2015) e os manuais técnicos de referência. A situação das normas foi conferida em dezembro de 2026; confirme a edição vigente no catálogo da ABNT. Regulamentos municipais prevalecem sobre os valores usuais da literatura.
+
+## Referências desta seção (continuação 2)
+
+- BRASIL. Ministério das Cidades. *Manual para apresentação de propostas para sistemas de drenagem urbana sustentável e de manejo de águas pluviais*: Ação 00TK, PPA 2024–2027. Brasília, 2024.
+- DNIT. *Manual de hidrologia básica para estruturas de drenagem*. 2. ed. Rio de Janeiro: IPR, 2005. Publicação IPR-715.
+- DNIT. *Manual de drenagem de rodovias*. 2. ed. Rio de Janeiro: IPR, 2006. Publicação IPR-724.
+- FHWA. *Urban drainage design manual*: Hydraulic Engineering Circular No. 22. 3. ed. Washington, DC: FHWA, 2009. FHWA-NHI-10-009.
+- PMPA/DEP. *Plano diretor de drenagem urbana*: manual de drenagem urbana, v. VI. Porto Alegre: DEP/IPH-UFRGS, 2005.
+- SUDERHSA. *Manual de drenagem urbana*: Região Metropolitana de Curitiba-PR. Versão 1.0. Curitiba: SUDERHSA/CH2M Hill, 2002.
