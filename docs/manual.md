@@ -193,7 +193,7 @@ Método da curva envelope (Silveira e Goldenfum, 2007): `V(t) = [C·i(TR, t)·A/
 
 ## Série de exemplo
 
-O botão "Usar a série de exemplo", na aba Visão Geral, carrega a série horária da estação A827 do INMET (Bagé-RS, 2007–2025), com as falhas preservadas (ver `dados/README.md`).
+O botão "Usar a série de exemplo", na página Início ou na aba Série de Chuva, carrega a série horária da estação A827 do INMET (Bagé-RS, 2007–2025), com as falhas preservadas (ver `dados/README.md`).
 
 ## Referências desta seção (continuação)
 
@@ -235,3 +235,15 @@ A aba lista também as leis federais (Leis 11.445/2007, 14.026/2020, 9.433/1997,
 - FHWA. *Urban drainage design manual*: Hydraulic Engineering Circular No. 22. 3. ed. Washington, DC: FHWA, 2009. FHWA-NHI-10-009.
 - PMPA/DEP. *Plano diretor de drenagem urbana*: manual de drenagem urbana, v. VI. Porto Alegre: DEP/IPH-UFRGS, 2005.
 - SUDERHSA. *Manual de drenagem urbana*: Região Metropolitana de Curitiba-PR. Versão 1.0. Curitiba: SUDERHSA/CH2M Hill, 2002.
+
+## Organização do painel e uso sem série de chuva
+
+O menu lateral segue o caminho de um projeto, em grupos: **Início**; **dados de chuva** (Série de Chuva, Curvas IDF, Equação IDF); **bacia e vazão** (Tempo de Concentração, Chuva de Projeto, Hietograma, Vazão de Projeto, Hidrograma SCS); **dimensionamento** (Sarjetas e Bocas de Lobo, Condutos Circulares, Canais Abertos, Detenção); **análise** (Cenários, Relatório PDF); e **consulta** (Sobre, Normas e Referências).
+
+Sem um arquivo de chuva, o PLUVIAH funciona assim:
+
+- **Com a equação de chuvas intensas** do município, digitada na aba Equação IDF: chuva de projeto, hietograma, hidrograma SCS, detenção e cenários.
+- **Só com os dados da bacia ou da obra**: tempo de concentração, vazão de projeto (informando a intensidade), sarjetas e bocas de lobo, condutos e canais.
+- **Consulta**: normas e tabelas de referência.
+
+Só a análise da série, as curvas IDF e o ajuste da equação exigem um arquivo de chuva.

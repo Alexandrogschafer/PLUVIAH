@@ -40,7 +40,7 @@ from exportar import csv_ptbr, excel
 from relatorio import gerar_pdf_bytes, salvar_grafico_idf
 from config import (
     MATERIAIS_MANNING, G, RHO, DIAMETROS_COMERCIAIS_CONCRETO_MM, GIANDOTTI_FAIXA_AREA_KM2, N_MC_ADERENCIA,
-    COBERTURA_MINIMA_ANO, TRS_PADRAO
+    COBERTURA_MINIMA_ANO, TRS_PADRAO, VERSAO
 )
 
 
@@ -172,9 +172,60 @@ def corrigir():
 # 5. INTERFACE DO DASHBOARD
 # ==============================================================================
 
-st.title("PLUVIAH | Análise Pluviométrica e Hidráulica")
-st.caption("Da série de chuva ao dimensionamento: curvas IDF, equação de chuvas intensas, vazão de projeto e condutos e canais, com a memória de cálculo de cada etapa.")
-st.divider()
+MENU = [
+    ("Início", "house"),
+    ("---", ""),
+    ("Série de Chuva", "bar-chart-line"),
+    ("Curvas IDF", "moisture"),
+    ("Equação IDF", "graph-up"),
+    ("---", ""),
+    ("Tempo de Concentração", "stopwatch"),
+    ("Chuva de Projeto", "cloud-rain-heavy"),
+    ("Hietograma", "bar-chart-steps"),
+    ("Vazão de Projeto", "calculator"),
+    ("Hidrograma (SCS)", "graph-down"),
+    ("---", ""),
+    ("Sarjetas e Bocas de Lobo", "signpost-split"),
+    ("Condutos Circulares", "arrows-angle-contract"),
+    ("Canais Abertos", "water"),
+    ("Detenção", "box-seam"),
+    ("---", ""),
+    ("Cenários", "sliders"),
+    ("Relatório PDF", "file-earmark-pdf"),
+    ("---", ""),
+    ("Sobre", "info-circle"),
+    ("Normas e Referências", "journal-bookmark"),
+]
+OPCOES_MENU = [o for o, _ in MENU]
+
+
+def ir_para(pagina):
+    """Seleciona uma página do menu lateral na próxima execução."""
+    st.session_state["ir_para"] = OPCOES_MENU.index(pagina)
+    st.rerun()
+
+
+def painel_carregar(chave):
+    """Upload do CSV e botão da série de exemplo (usados no Início e na Série de Chuva)."""
+    arquivo = st.file_uploader(
+        "Selecione seu arquivo CSV", type=["csv"], key=f"upload_{chave}",
+        help="Série horária ou diária. Aceita o CSV anual das estações automáticas do INMET, o CSV do "
+             "BDMEP ou um CSV simples com as colunas 'data', 'hora' (opcional) e 'precipitacao'."
+    )
+    if os.path.exists(EXEMPLO) and st.button("Usar a série de exemplo (Bagé-RS, INMET A827, 2007–2025)", key=f"exemplo_{chave}"):
+        st.session_state['df'] = carregar_exemplo()
+        st.session_state['serie_nome'] = "exemplo: INMET A827, Bagé-RS, 2007–2025"
+        st.rerun()
+    if arquivo is not None:
+        try:
+            with st.spinner("Analisando seu arquivo..."):
+                st.session_state['df'] = cached_load_data(arquivo)
+                st.session_state['serie_nome'] = arquivo.name
+            st.rerun()
+        except Exception as e:
+            st.error(f"Erro ao processar o arquivo: {e}")
+            st.session_state['df'] = None
+
 
 with st.sidebar:
     if os.path.exists(LOGO):
@@ -184,17 +235,11 @@ with st.sidebar:
     st.divider()
     pagina_selecionada = option_menu(
         menu_title=None,
-        options=[
-            "Visão Geral", "Curvas IDF", "Equação IDF", "Tempo de Concentração", "Chuva de Projeto",
-            "Hietograma", "Vazão de Projeto", "Sarjetas e Bocas de Lobo", "Hidrograma (SCS)", "Condutos Circulares",
-            "Canais Abertos", "Detenção", "Cenários", "Relatório PDF", "Normas e Referências"
-        ],
-        icons=[
-            "bar-chart-line", "moisture", "graph-up", "stopwatch", "cloud-rain-heavy",
-            "bar-chart-steps", "calculator", "signpost-split", "graph-down", "arrows-angle-contract",
-            "water", "box-seam", "sliders", "file-earmark-pdf", "journal-bookmark"
-        ],
+        options=OPCOES_MENU,
+        icons=[i for _, i in MENU],
         default_index=0,
+        manual_select=st.session_state.pop("ir_para", None),
+        key="menu_principal",
         styles={
             "container": {"padding": "0!important", "background-color": "transparent"},
             "icon": {"color": "var(--primary-color)", "font-size": "18px"},
@@ -228,33 +273,83 @@ with st.sidebar:
                  "isso (×1,14 em 1 h; ×1,005 em 24 h). Desmarque para usar as máximas sem correção."
         )
 
-# --- ABA: VISÃO GERAL ---
-if pagina_selecionada == "Visão Geral":
+# --- ABA: INÍCIO ---
+if pagina_selecionada == "Início":
+    c_logo, c_txt = st.columns([1, 4], vertical_alignment="center")
+    if os.path.exists(ICONE):
+        c_logo.image(ICONE, use_container_width=True)
+    with c_txt:
+        st.title("PLUVIAH")
+        st.markdown("#### Plataforma de Análise Pluviométrica e Hidráulica")
+        st.markdown(
+            "Software livre para estudar e praticar hidrologia e drenagem urbana: da série de chuva ao "
+            "dimensionamento de condutos, canais e reservatórios, com a **explicação** e a **memória de cálculo** "
+            "de cada etapa. Feito para estudantes, professores e profissionais que querem aprender ou revisar "
+            "esses cálculos."
+        )
+    st.divider()
+    st.subheader("O que você pode fazer")
+    blocos = [
+        ("Chuva", "fa-cloud-rain", ["Ler séries horárias e diárias (INMET, BDMEP)", "Ajustar curvas IDF (Gumbel, LP3, GEV)",
+                                   "Testar aderência, atípicos e tendência", "Ajustar a equação de chuvas intensas",
+                                   "Gerar o hietograma de projeto"]),
+        ("Bacia e vazão", "fa-water", ["Comparar 18 fórmulas de tempo de concentração", "Calcular a chuva de projeto",
+                                       "Vazão pelo Método Racional (C ponderado)", "Hidrograma pelo método SCS"]),
+        ("Dimensionamento", "fa-ruler-combined", ["Sarjetas e bocas de lobo", "Condutos circulares (diâmetros comerciais)",
+                                                  "Canais abertos (Manning)", "Reservatório de detenção"]),
+        ("Aprender e documentar", "fa-graduation-cap", ["Explicação de cada etapa", "Memória de cálculo",
+                                                        "Cenários e normas de referência", "Relatório em PDF e tabelas em Excel"]),
+    ]
+    for col, (titulo, icone, itens) in zip(st.columns(4), blocos):
+        with col.container(border=True):
+            st.markdown(f"##### <i class='fas {icone}'></i> {titulo}", unsafe_allow_html=True)
+            st.markdown("\n".join(f"- {i}" for i in itens))
+    st.caption("Caminho típico: série de chuva → curvas IDF → equação de chuvas intensas → tempo de concentração → "
+               "chuva de projeto → vazão → dimensionamento → relatório.")
+
+    st.divider()
+    st.subheader("Como começar")
+    if tem_serie():
+        df = st.session_state.df
+        st.success(f"Série carregada ({st.session_state.get('serie_nome', 'arquivo do usuário')}): "
+                   f"{df.index.year.min()}–{df.index.year.max()}, {len(df):,} registros "
+                   f"{'diários' if serie_diaria(df) else 'horários'}.".replace(",", "."))
+        c1, c2, _ = st.columns([1, 1, 2])
+        if c1.button("Ver a série de chuva"):
+            ir_para("Série de Chuva")
+        if c2.button("Trocar de arquivo"):
+            st.session_state.clear()
+            st.rerun()
+    else:
+        c1, c2 = st.columns(2)
+        with c1.container(border=True):
+            st.markdown("##### Com uma série de chuva")
+            st.caption("Carregue um CSV ou use a série de exemplo para fazer o caminho completo, desde as curvas IDF.")
+            painel_carregar("inicio")
+        with c2.container(border=True):
+            st.markdown("##### Sem série de chuva")
+            st.caption(
+                "Estas ferramentas funcionam sem CSV:\n"
+                "- **Com a equação de chuvas intensas** do seu município (digitada na aba Equação IDF): chuva de "
+                "projeto, hietograma, hidrograma SCS, detenção e cenários.\n"
+                "- **Só com os dados da bacia ou da obra**: tempo de concentração, vazão de projeto (informando "
+                "a intensidade), sarjetas e bocas de lobo, condutos e canais.\n"
+                "- **Consulta**: normas e tabelas de referência."
+            )
+            if st.button("Digitar uma equação de chuvas intensas"):
+                st.session_state["eq_modo"] = "Digitar os parâmetros de uma equação publicada"
+                ir_para("Equação IDF")
+
+# --- ABA: SÉRIE DE CHUVA ---
+elif pagina_selecionada == "Série de Chuva":
 
     if not tem_serie():
-        st.markdown("### <i class='fas fa-upload'></i> Carregar Dados de Chuva", unsafe_allow_html=True)
-        st.info("Para começar carregue um arquivo com dados de chuva.")
-        uploaded_file = st.file_uploader(
-            "Selecione seu arquivo CSV", type=["csv"],
-            help="Série horária ou diária. Aceita o CSV anual das estações automáticas do INMET, o CSV do "
-                 "BDMEP ou um CSV simples com as colunas 'data', 'hora' (opcional) e 'precipitacao'."
-        )
+        st.markdown("## <i class='fas fa-upload'></i> Carregar Dados de Chuva", unsafe_allow_html=True)
+        painel_carregar("serie")
         st.caption(
             "Não tem uma série de chuva? Vá à aba **Equação IDF**, digite os parâmetros de uma equação de "
             "chuvas intensas já publicada para o seu município e siga para tempo de concentração, vazão e diâmetro."
         )
-        if os.path.exists(EXEMPLO) and st.button("Usar a série de exemplo (Bagé-RS, INMET A827, 2007–2025)"):
-            st.session_state['df'] = carregar_exemplo()
-            st.session_state['serie_nome'] = "exemplo: INMET A827, Bagé-RS, 2007–2025"
-            st.rerun()
-        if uploaded_file is not None:
-            try:
-                with st.spinner("Analisando seu arquivo..."):
-                    st.session_state['df'] = cached_load_data(uploaded_file)
-                st.rerun()
-            except Exception as e:
-                st.error(f"Erro ao processar o arquivo: {e}")
-                st.session_state['df'] = None
 
     else:
         df = st.session_state.df
@@ -267,7 +362,7 @@ if pagina_selecionada == "Visão Geral":
                 st.session_state.clear()
                 st.rerun()
 
-        st.markdown("## <i class='fas fa-chart-bar'></i> Visão Geral e Máximas Anuais", unsafe_allow_html=True)
+        st.markdown("## <i class='fas fa-chart-bar'></i> Série de Chuva e Máximas Anuais", unsafe_allow_html=True)
         explicar(
             "Antes de qualquer análise estatística, olhe a série: o período, as falhas (trechos sem registro), "
             "a sazonalidade e os eventos extremos. Falhas **não** são chuva zero: o PLUVIAH as mantém como falha e, "
@@ -342,7 +437,7 @@ elif pagina_selecionada == "Curvas IDF":
         "poderia variar só pelo tamanho da amostra."
     )
     if not tem_serie():
-        st.warning("Carregue uma série de chuva na aba Visão Geral para ajustar as curvas IDF.")
+        st.warning("Carregue uma série de chuva na aba Série de Chuva (ou no Início) para ajustar as curvas IDF.")
     else:
         df = st.session_state.df
         col_dur, col_cob = st.columns(2)
@@ -578,12 +673,15 @@ elif pagina_selecionada == "Equação IDF":
         "Você pode **ajustar** a equação às curvas IDF da série carregada (o PLUVIAH estima K, a, b e c por "
         "mínimos quadrados) ou **digitar** os parâmetros de uma equação já publicada para o seu município."
     )
+    if "eq_modo" not in st.session_state:
+        st.session_state["eq_modo"] = ("Ajustar a partir da série carregada" if tem_serie()
+                                       else "Digitar os parâmetros de uma equação publicada")
     modo = st.radio("Origem da equação:", ["Ajustar a partir da série carregada", "Digitar os parâmetros de uma equação publicada"],
-                    index=0 if tem_serie() else 1, key="eq_modo")
+                    key="eq_modo")
 
     if modo.startswith("Ajustar"):
         if not tem_serie():
-            st.warning("Carregue uma série de chuva na aba Visão Geral, ou digite os parâmetros de uma equação publicada.")
+            st.warning("Carregue uma série de chuva na aba Série de Chuva, ou digite os parâmetros de uma equação publicada.")
         else:
             df = st.session_state.df
             c1, c2 = st.columns(2)
@@ -932,11 +1030,20 @@ elif pagina_selecionada == "Vazão de Projeto":
         "(Q em m³/s, i em mm/h, A em ha). C é a fração da chuva que escoa (maior em áreas impermeáveis) e i é a "
         "intensidade da chuva de duração igual ao tempo de concentração."
     )
-    intensidade_chuva = st.session_state.get("intensidade_proj_result")
-    if intensidade_chuva:
-        st.info(f"Intensidade de projeto recuperada: **{intensidade_chuva:.2f} mm/h**")
+    i_calculada = st.session_state.get("intensidade_proj_result")
+    origem_i = st.radio("Intensidade da chuva de projeto:",
+                        ["Calculada na aba Chuva de Projeto", "Informar o valor"],
+                        index=0 if i_calculada else 1, horizontal=True, key="vazao_origem_i")
+    if origem_i.startswith("Calculada"):
+        intensidade_chuva = i_calculada
+        if intensidade_chuva:
+            st.info(f"Intensidade de projeto recuperada: **{intensidade_chuva:.2f} mm/h**")
+        else:
+            st.warning("Calcule a intensidade da chuva na página 'Chuva de Projeto' primeiro, ou informe o valor.")
     else:
-        st.warning("Calcule a intensidade da chuva na página 'Chuva de Projeto' primeiro.")
+        intensidade_chuva = st.number_input("Intensidade (mm/h)", min_value=0.1, value=80.0, key="vazao_i_manual",
+                                            help="Intensidade para a duração igual ao tempo de concentração e o "
+                                                 "período de retorno do projeto, de uma equação ou curva IDF publicada.")
 
     with st.expander("Calcular C ponderado pelas superfícies da bacia"):
         st.caption("Informe a área de cada tipo de superfície e o C adotado, dentro da faixa de referência. "
@@ -1506,6 +1613,66 @@ elif pagina_selecionada == "Cenários":
                                 paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
             st.plotly_chart(fig_c, use_container_width=True)
             botoes_exportar(tab.round(4), f"cenarios_{param}")
+
+# --- ABA: SOBRE ---
+elif pagina_selecionada == "Sobre":
+    st.markdown("## <i class='fas fa-circle-info'></i> Sobre o PLUVIAH", unsafe_allow_html=True)
+    c_logo, c_txt = st.columns([1, 4], vertical_alignment="center")
+    if os.path.exists(ICONE):
+        c_logo.image(ICONE, use_container_width=True)
+    with c_txt:
+        st.markdown(f"**PLUVIAH — Plataforma de Análise Pluviométrica e Hidráulica**, versão {VERSAO}")
+        st.markdown(
+            "Software livre, escrito em Python, para o estudo de hidrologia e drenagem urbana: análise de séries de "
+            "chuva, curvas IDF, equação de chuvas intensas, tempo de concentração, vazão de projeto e dimensionamento "
+            "hidráulico, com explicação e memória de cálculo em cada etapa. É resultado de pesquisa sobre ferramentas "
+            "computacionais para o ensino e a prática da engenharia, voltado a estudantes, professores e profissionais "
+            "que desejam aprender ou revisar esses cálculos."
+        )
+    st.divider()
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("##### Autores")
+        st.markdown(
+            "- **Alexandro Gularte Schäfer** — Universidade Federal do Pampa (UNIPAMPA), Campus Bagé · "
+            "[ORCID](https://orcid.org/0000-0001-8700-0860)\n"
+            "- **Heduardo Witkoski Barcelos da Rocha** — Universidade Federal do Pampa (UNIPAMPA), Campus Bagé · "
+            "[ORCID](https://orcid.org/0009-0009-6776-2652)"
+        )
+        st.markdown("##### Registro")
+        st.markdown(
+            "Programa de computador registrado no INPI sob o número **BR512026004361-1** "
+            "(titular: Fundação Universidade Federal do Pampa; certificado expedido em 16/06/2026)."
+        )
+        st.markdown("##### Código-fonte e licença")
+        st.markdown(
+            "Código aberto sob a licença MIT: [github.com/Alexandrogschafer/PLUVIAH]"
+            "(https://github.com/Alexandrogschafer/PLUVIAH). O manual dos métodos e o histórico de versões estão no "
+            "repositório (`docs/manual.md` e `CHANGELOG.md`)."
+        )
+    with c2:
+        st.markdown("##### Como citar")
+        st.code(
+            "SCHÄFER, A. G.; ROCHA, H. W. B. PLUVIAH: Plataforma de Análise Pluviométrica e Hidráulica. "
+            f"Versão {VERSAO}. Bagé: UNIPAMPA, 2026. Disponível em: https://github.com/Alexandrogschafer/PLUVIAH.",
+            language="text", wrap_lines=True)
+        st.caption("A versão 1.0.0 está arquivada no Zenodo (DOI 10.5281/zenodo.21195629). Os metadados completos "
+                   "estão no arquivo CITATION.cff do repositório.")
+        st.markdown("##### Contato, sugestões e erros")
+        st.markdown(
+            "Relate problemas ou sugira melhorias abrindo uma *issue* em "
+            "[github.com/Alexandrogschafer/PLUVIAH/issues](https://github.com/Alexandrogschafer/PLUVIAH/issues)."
+        )
+        st.markdown("##### Construído com")
+        st.caption("Python, Streamlit, NumPy, SciPy, pandas, Plotly, Matplotlib e fpdf2. Série de exemplo: INMET, "
+                   "estação automática A827 (Bagé-RS).")
+    st.divider()
+    st.warning(
+        "**Aviso.** O PLUVIAH é uma ferramenta de apoio ao estudo e ao pré-dimensionamento. Os resultados dependem "
+        "dos dados e dos métodos escolhidos pelo usuário e devem ser verificados por profissional habilitado antes "
+        "de serem usados em projeto. Normas técnicas e regulamentos municipais prevalecem sobre os valores usuais "
+        "apresentados no software."
+    )
 
 # --- ABA: NORMAS E REFERÊNCIAS ---
 elif pagina_selecionada == "Normas e Referências" and subpagina_normas == "Tabelas de referência":
