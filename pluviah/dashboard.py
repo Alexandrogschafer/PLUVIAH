@@ -275,18 +275,14 @@ with st.sidebar:
 
 # --- ABA: INÍCIO ---
 if pagina_selecionada == "Início":
-    c_logo, c_txt = st.columns([1, 4], vertical_alignment="center")
-    if os.path.exists(ICONE):
-        c_logo.image(ICONE, use_container_width=True)
-    with c_txt:
-        st.title("PLUVIAH")
-        st.markdown("#### Plataforma de Análise Pluviométrica e Hidráulica")
-        st.markdown(
-            "Software livre para estudar e praticar hidrologia e drenagem urbana: da série de chuva ao "
-            "dimensionamento de condutos, canais e reservatórios, com a **explicação** e a **memória de cálculo** "
-            "de cada etapa. Feito para estudantes, professores e profissionais que querem aprender ou revisar "
-            "esses cálculos."
-        )
+    st.title("PLUVIAH")
+    st.markdown("#### Plataforma de Análise Pluviométrica e Hidráulica")
+    st.markdown(
+        "Software livre para estudar e praticar hidrologia e drenagem urbana: da série de chuva ao "
+        "dimensionamento de condutos, canais e reservatórios, com a **explicação** e a **memória de cálculo** "
+        "de cada etapa. Feito para estudantes, professores e profissionais que querem aprender ou revisar "
+        "esses cálculos."
+    )
     st.divider()
     st.subheader("O que você pode fazer")
     blocos = [
@@ -1617,18 +1613,14 @@ elif pagina_selecionada == "Cenários":
 # --- ABA: SOBRE ---
 elif pagina_selecionada == "Sobre":
     st.markdown("## <i class='fas fa-circle-info'></i> Sobre o PLUVIAH", unsafe_allow_html=True)
-    c_logo, c_txt = st.columns([1, 4], vertical_alignment="center")
-    if os.path.exists(ICONE):
-        c_logo.image(ICONE, use_container_width=True)
-    with c_txt:
-        st.markdown(f"**PLUVIAH — Plataforma de Análise Pluviométrica e Hidráulica**, versão {VERSAO}")
-        st.markdown(
-            "Software livre, escrito em Python, para o estudo de hidrologia e drenagem urbana: análise de séries de "
-            "chuva, curvas IDF, equação de chuvas intensas, tempo de concentração, vazão de projeto e dimensionamento "
-            "hidráulico, com explicação e memória de cálculo em cada etapa. É resultado de pesquisa sobre ferramentas "
-            "computacionais para o ensino e a prática da engenharia, voltado a estudantes, professores e profissionais "
-            "que desejam aprender ou revisar esses cálculos."
-        )
+    st.markdown(f"**PLUVIAH — Plataforma de Análise Pluviométrica e Hidráulica**, versão {VERSAO}")
+    st.markdown(
+        "Software livre, escrito em Python, para o estudo de hidrologia e drenagem urbana: análise de séries de "
+        "chuva, curvas IDF, equação de chuvas intensas, tempo de concentração, vazão de projeto e dimensionamento "
+        "hidráulico, com explicação e memória de cálculo em cada etapa. É resultado de pesquisa sobre ferramentas "
+        "computacionais para o ensino e a prática da engenharia, voltado a estudantes, professores e profissionais "
+        "que desejam aprender ou revisar esses cálculos."
+    )
     st.divider()
     c1, c2 = st.columns(2)
     with c1:
