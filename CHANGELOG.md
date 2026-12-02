@@ -50,9 +50,10 @@ Quem tem resultados obtidos na v1.0.0 deve recalculá-los nos seis pontos abaixo
 - **Página Sobre**: versão, autores, registro no INPI, licença, como citar, contato e aviso de responsabilidade.
 - **Menu agrupado** por etapa do projeto, com separadores.
 - **Vazão de projeto sem série**: a intensidade pode ser informada diretamente.
+- **Risco de falha ao longo da vida útil** (página Chuva de Projeto): R = 1 − (1 − 1/TR)ⁿ, o período de retorno necessário para um risco aceito e uma tabela de risco por TR e vida útil. Não depende de série de chuva.
 - **Exportação** das tabelas (máximas anuais, cobertura, IDF, posições de plotagem, comparação equação × curvas, hietograma, cenários) em CSV (padrão brasileiro) e Excel (nova dependência: `openpyxl>=3.1`).
 - Manual (`docs/manual.md`): método de Giandotti e sua correção, faixas de aplicabilidade e procedimento dos testes de aderência.
-- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 127 testes).
+- Testes automatizados para `y_normal`, `y_critico`, `b_para_Q`, `calculate_idf_curves`, `calcular_chuva_projeto`, GEV, testes de aderência, alertas de faixa e dimensionamento de condutos (de 16 para 134 testes).
 
 ### Alterado
 

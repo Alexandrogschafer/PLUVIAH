@@ -157,6 +157,14 @@ A faixa de confiança de 90% é obtida por bootstrap paramétrico: 200 séries d
 
 Para a duração total D e o intervalo Δt, calcula-se pela equação a altura acumulada `P(k·Δt) = i(TR, k·Δt) · k·Δt / 60`, k = 1, ..., D/Δt. Os incrementos `P(k·Δt) − P((k−1)·Δt)` são ordenados: o maior vai para o bloco central e os demais, em ordem decrescente, alternadamente à direita e à esquerda (Chow, Maidment e Mays, 1988).
 
+## Risco de falha ao longo da vida útil
+
+O período de retorno TR não é um intervalo garantido entre eventos: a chuva de projeto tem probabilidade 1/TR de ser igualada ou superada em um ano qualquer. Supondo anos independentes, a probabilidade de que isso aconteça pelo menos uma vez em n anos de vida útil é
+
+`R = 1 − (1 − 1/TR)^n`
+
+e o período de retorno que resulta em um risco aceito R ao longo de n anos é `TR = 1 / (1 − (1 − R)^(1/n))` (Chow, Maidment e Mays, 1988). Uma obra dimensionada para TR = 10 anos tem 65,1% de chance de ser superada pelo menos uma vez em 10 anos; para um risco de 10% em 50 anos, é preciso TR ≈ 475 anos. A calculadora fica na página Chuva de Projeto e não depende de série de chuva.
+
 ## Referências desta seção
 
 - CHOW, V. T.; MAIDMENT, D. R.; MAYS, L. W. *Applied Hydrology*. New York: McGraw-Hill, 1988.

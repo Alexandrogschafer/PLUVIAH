@@ -24,6 +24,7 @@ from tc_metodos import comparar_metodos, K_DNOS, N_KERBY
 from diagnosticos import grubbs_beck, mann_kendall, consistencia_entre_duracoes
 from scs import hidrograma as hidrograma_scs
 from detencao import volume_curva_envelope
+from risco import risco_falha, tr_para_risco, tabela_risco
 from referencias import (TR_RECOMENDADO, C_SUDERHSA, CN_SUDERHSA, GRUPOS_SOLO, N_MANNING_REF, V_MIN_GALERIA,
                          V_MAX_GALERIA, V_MAX_REVESTIMENTO, CRITERIOS_REDE, REDUCAO_BOCA_LOBO, VAZAO_RESTRICAO, NORMAS,
                          FATOR_SARJETA)
@@ -964,6 +965,25 @@ elif pagina_selecionada == "Chuva de Projeto":
         st.caption("Valores usuais na literatura técnica brasileira. Regulamentos municipais e exigências do órgão "
                    "financiador prevalecem; veja também a aba Normas e Referências.")
         st.dataframe(TR_RECOMENDADO, hide_index=True, use_container_width=True)
+    with st.expander("Risco de falha ao longo da vida útil"):
+        st.caption("O período de retorno não é um intervalo garantido entre eventos. A chance de a chuva de projeto "
+                   "ser igualada ou superada pelo menos uma vez em n anos é R = 1 − (1 − 1/TR)ⁿ "
+                   "(Chow; Maidment; Mays, 1988). Não depende de série de chuva.")
+        r1, r2 = st.columns(2)
+        with r1.container(border=True):
+            st.markdown("**Risco de uma obra**")
+            a, b = st.columns(2)
+            tr_r = a.number_input("TR (anos)", min_value=1, value=10, step=1, key="risco_tr")
+            n_r = b.number_input("Vida útil (anos)", min_value=1, value=10, step=1, key="risco_n")
+            st.metric("Risco de falha", f"{num(100 * risco_falha(tr_r, n_r), 1)} %")
+        with r2.container(border=True):
+            st.markdown("**TR para um risco aceito**")
+            a, b = st.columns(2)
+            r_ac = a.number_input("Risco aceito (%)", min_value=0.1, max_value=99.9, value=10.0, step=1.0, format="%.1f", key="risco_aceito")
+            n_ac = b.number_input("Vida útil (anos)", min_value=1, value=50, step=1, key="risco_n2")
+            st.metric("Período de retorno necessário", f"{num(tr_para_risco(r_ac / 100, n_ac), 0)} anos")
+        st.markdown("**Risco (%) por período de retorno e vida útil**")
+        st.dataframe(tabela_risco().map(lambda v: "> 99,9" if v >= 99.95 else num(v, 1)), use_container_width=True)
     if "chuva_fonte" not in st.session_state:
         st.session_state["chuva_fonte"] = fontes[0] if eq_atual() or not st.session_state.get("gumbel_params_tuple") else fontes[1]
     fonte = st.segmented_control("Fonte da intensidade", fontes, key="chuva_fonte") or fontes[0]

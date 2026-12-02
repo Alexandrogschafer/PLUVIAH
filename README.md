@@ -15,7 +15,7 @@ Ele integra, em um único ambiente, com a explicação de cada etapa e a memóri
 * Leitura de séries horárias (estações automáticas do INMET) e diárias (BDMEP), com tratamento explícito de falhas; série de exemplo de Bagé-RS incluída
 * Curvas IDF (Intensidade–Duração–Frequência) com as distribuições Gumbel, Log-Pearson III e GEV, testes de aderência, gráfico de probabilidade com faixa de confiança, valores atípicos (Grubbs-Beck), tendência (Mann-Kendall) e consistência entre durações
 * Correção de intervalo fixo (Weiss) e desagregação de chuvas diárias (DAEE/CETESB)
-* Equação de chuvas intensas (ajustada à série ou digitada), chuva de projeto e hietograma (blocos alternados)
+* Equação de chuvas intensas (ajustada à série ou digitada), chuva de projeto, risco de falha ao longo da vida útil e hietograma (blocos alternados)
 * Tempo de concentração por Kirpich, Giandotti e comparação de 18 fórmulas (Silveira, 2005)
 * Vazão de projeto pelo Método Racional (com C ponderado) e hidrograma pelo método SCS (CN e hidrograma unitário triangular)
 * Dimensionamento de condutos circulares (diâmetros comerciais) e canais abertos (Manning)
