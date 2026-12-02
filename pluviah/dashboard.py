@@ -1660,7 +1660,8 @@ elif pagina_selecionada == "Sobre":
                    "estão no arquivo CITATION.cff do repositório.")
         st.markdown("##### Contato, sugestões e erros")
         st.markdown(
-            "Relate problemas ou sugira melhorias abrindo uma *issue* em "
+            "E-mail: [alexandro.schafer@unipampa.edu.br](mailto:alexandro.schafer@unipampa.edu.br)\n\n"
+            "Problemas e sugestões de melhoria também podem ser registrados como *issue* em "
             "[github.com/Alexandrogschafer/PLUVIAH/issues](https://github.com/Alexandrogschafer/PLUVIAH/issues)."
         )
         st.markdown("##### Construído com")

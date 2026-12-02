@@ -96,3 +96,7 @@ Este projeto está licenciado sob a MIT License.
 O PLUVIAH possui registro de programa de computador no INPI, número BR512026004361-1 (titular: Fundação Universidade Federal do Pampa; autores: Alexandro Gularte Schafer e Heduardo Witkoski Barcelos da Rocha).
 
 A versão 1.0.0 está arquivada no Zenodo: [10.5281/zenodo.21195629](https://doi.org/10.5281/zenodo.21195629). Para citar, use os metadados do arquivo `CITATION.cff`.
+
+## Contato
+
+Alexandro Gularte Schäfer — [alexandro.schafer@unipampa.edu.br](mailto:alexandro.schafer@unipampa.edu.br). Problemas e sugestões também podem ser registrados nas [issues](https://github.com/Alexandrogschafer/PLUVIAH/issues) do repositório.
