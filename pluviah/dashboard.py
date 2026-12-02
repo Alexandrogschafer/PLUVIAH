@@ -152,6 +152,16 @@ def botoes_exportar(df, nome):
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key=f"xlsx_{nome}")
 
 
+def tabela_br(df, casas=2):
+    """Cópia da tabela com os números formatados em português (vírgula decimal), só para exibição."""
+    saida = df.copy()
+    for col in saida.columns:
+        if pd.api.types.is_float_dtype(saida[col]):
+            c = casas.get(col, 2) if isinstance(casas, dict) else casas
+            saida[col] = saida[col].map(lambda v: "" if pd.isna(v) else num(v, c))
+    return saida
+
+
 def fmt_duracao(d):
     return "30 min" if d == 0.5 else f"{d:g} h"
 
@@ -467,24 +477,27 @@ elif pagina_selecionada == "Curvas IDF":
         st.warning("Carregue uma série de chuva na aba Série de Chuva (ou no Início) para ajustar as curvas IDF.")
     else:
         df = st.session_state.df
-        col_dur, col_cob = st.columns(2)
-        duracao_idf = col_dur.selectbox("Duração para ajuste (horas):", duracoes_disponiveis(df),
-                                        format_func=lambda d: "0.5" if d == 0.5 else f"{d:g}", key='duracao_idf')
-        cobertura_minima = col_cob.number_input(
-            "Cobertura mínima do ano (% de horas com dado):", min_value=0.0, max_value=100.0,
-            value=float(COBERTURA_MINIMA_ANO), step=5.0, key='cobertura_minima_idf',
-            help="Anos com menos registros que isso ficam fora do ajuste: a máxima de um ano com muitas "
-                 "falhas é só um limite inferior da verdadeira máxima. Use 0 para usar todos os anos."
-        )
-        if serie_diaria(df):
-            st.caption("Série diária: a cobertura é o percentual de dias com dado, e as máximas das durações "
-                       "menores que 24 h vêm da desagregação da máxima de 1 dia (DAEE/CETESB, 1980).")
-        else:
-            st.caption(("Máximas corrigidas pelo fator de intervalo fixo de Weiss (1964) — opção na barra lateral. "
-                        if corrigir() else "Máximas sem correção de intervalo fixo. ")
-                       + "A duração de 0,5 h vem da máxima de 1 h multiplicada por 0,74 (DAEE/CETESB, 1980).")
+        with st.container(border=True):
+            c_dur, c_cob = st.columns([3, 1], vertical_alignment="bottom")
+            duracoes = duracoes_disponiveis(df)
+            duracao_idf = c_dur.segmented_control("Duração da chuva", duracoes, default=1 if 1 in duracoes else duracoes[0],
+                                                  format_func=fmt_duracao, key="duracao_idf") or (1 if 1 in duracoes else duracoes[0])
+            cobertura_minima = c_cob.number_input(
+                "Cobertura mínima do ano (%)", min_value=0.0, max_value=100.0,
+                value=float(COBERTURA_MINIMA_ANO), step=5.0, key='cobertura_minima_idf',
+                help="Anos com menos registros que isso ficam fora do ajuste: a máxima de um ano com muitas "
+                     "falhas é só um limite inferior da verdadeira máxima. Use 0 para usar todos os anos."
+            )
+            if serie_diaria(df):
+                st.caption("Série diária: a cobertura é o percentual de dias com dado, e as máximas das durações "
+                           "menores que 24 h vêm da desagregação da máxima de 1 dia (DAEE/CETESB, 1980).")
+            else:
+                st.caption(("Máximas corrigidas pelo fator de intervalo fixo de Weiss (1964) — opção na barra lateral. "
+                            if corrigir() else "Máximas sem correção de intervalo fixo. ")
+                           + "A duração de 30 min vem da máxima de 1 h multiplicada por 0,74 (DAEE/CETESB, 1980).")
+            calcular = st.button("Calcular Curvas IDF e Ajuste Estatístico", type="primary")
 
-        if st.button("Calcular Curvas IDF e Ajuste Estatístico"):
+        if calcular:
             trs = np.array(TRS_PADRAO)
             with st.spinner(f"Ajustando curvas para {fmt_duracao(duracao_idf)} e calculando os testes de aderência por Monte Carlo (pode levar até 1 minuto)..."):
                 series_todas = cached_maximas_anuais(df, duracao_idf, corrigir())
@@ -511,25 +524,20 @@ elif pagina_selecionada == "Curvas IDF":
         if st.session_state.get('idf_results'):
             (df_idf, params_gumbel, params_lp3, _, gumbel_params_tuple, lp3_params_tuple,
              params_gev, gev_params_tuple) = st.session_state.get('idf_results')
-            duracao_calculada = st.session_state.get('duracao_idf_calculada')
+            d = st.session_state.get('duracao_idf_calculada')
             selecao = st.session_state.get('idf_selecao_anos')
 
             if selecao:
                 usados, excluidos = selecao["anos_usados"], selecao["anos_excluidos"]
-                texto = (f"Ajuste com **{len(usados)} anos**"
+                texto = (f"Resultado para **{fmt_duracao(d)}**, com **{len(usados)} anos**"
                          + (f" ({min(usados)}–{max(usados)})" if usados else "") + ". ")
                 if excluidos:
-                    texto += (f"Anos excluídos por cobertura abaixo de {selecao['cobertura_minima']:.0f}%: "
+                    texto += (f"Fora do ajuste por cobertura abaixo de {selecao['cobertura_minima']:.0f}%: "
                               + ", ".join(str(a) for a in excluidos) + ".")
-                else:
-                    texto += f"Nenhum ano abaixo de {selecao['cobertura_minima']:.0f}% de cobertura."
                 if selecao.get("fator_intervalo", 1.0) != 1.0:
-                    texto += (f" Máximas multiplicadas pelo fator de intervalo fixo {selecao['fator_intervalo']:.3f} "
-                              "(Weiss, 1964)" + (" e por 0,74 (30 min/1 h)." if duracao_calculada == 0.5 else "."))
-                st.info(texto)
-                with st.expander("Ver cobertura e máxima de cada ano"):
-                    st.dataframe(selecao["tabela"].set_index("Ano"), use_container_width=True)
-                    botoes_exportar(selecao["tabela"], "cobertura_e_maximas")
+                    texto += (f" Fator de intervalo fixo: {num(selecao['fator_intervalo'], 3)}"
+                              + (" (× 0,74 para 30 min)." if d == 0.5 else "."))
+                st.markdown(texto)
 
             if df_idf is None:
                 st.warning("Série curta para ajuste estatístico (mínimo de 5 anos de dados).")
@@ -539,155 +547,158 @@ elif pagina_selecionada == "Curvas IDF":
                     'df_idf': df_idf, 'params_gumbel': params_gumbel, 'params_lp3': params_lp3,
                     'gev_params_tuple': gev_params_tuple, 'params_gev': params_gev
                 })
-                d = duracao_calculada
-                fig_idf = go.Figure()
-                for nome in DISTRIBUICOES:
-                    fig_idf.add_trace(go.Scatter(x=df_idf["TR (anos)"], y=df_idf[f"{PREFIXO[nome]}_{d}h (mm)"],
-                                                 mode='lines+markers', name=nome, line=dict(color=CORES[nome])))
-                fig_idf.update_layout(
-                    title=f"Precipitação Estimada vs. Período de Retorno (Duração: {d}h)",
-                    xaxis_title="Período de Retorno (anos)", yaxis_title="Precipitação (mm)",
-                    xaxis_type="log", template="plotly_white", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                    legend=dict(yanchor="top", y=0.99, xanchor="left", x=0.01)
-                )
-                st.plotly_chart(fig_idf, use_container_width=True)
-
                 with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as tmpfile:
                     salvar_grafico_idf(df_idf, d, tmpfile.name)
                     st.session_state['grafico_path'] = tmpfile.name
-
-                st.subheader("Resultados da Análise IDF")
-                st.dataframe(df_idf.style.format("{:.2f}"))
-                botoes_exportar(df_idf.round(3), f"idf_{fmt_duracao(d).replace(' ', '')}")
-
-                st.divider()
-                st.subheader("Parâmetros do Ajuste Estatístico")
-                st.caption(
-                    f"Testes de aderência K-S e Anderson-Darling: p-valores por Monte Carlo ({N_MC_ADERENCIA} amostras, semente fixa), "
-                    "com os parâmetros reestimados em cada amostra simulada."
-                )
-
-                def metricas_aderencia(params, c1, c2):
-                    c1.metric("K-S (p-valor)", f"{params['ks_p']:.3f}",
-                              delta="Boa aderência" if params['ks_p'] > 0.05 else "Aderência fraca", delta_color="normal")
-                    c2.metric("Anderson-Darling (p-valor)", f"{params['ad_p']:.3f}",
-                              delta="Boa aderência" if params['ad_p'] > 0.05 else "Aderência fraca", delta_color="normal")
-
-                st.markdown("##### **Distribuição Gumbel**")
-                col1, col2 = st.columns(2)
-                col1.metric("Posição (μ)", f"{params_gumbel['mu']:.2f} mm")
-                col2.metric("Escala (β)", f"{params_gumbel['beta']:.2f} mm")
-                metricas_aderencia(params_gumbel, col1, col2)
-
-                st.markdown("##### **Distribuição Log-Pearson III**")
-                col4, col5, col6 = st.columns(3)
-                col4.metric("Média (log10)", f"{params_lp3['mean_log']:.3f}")
-                col5.metric("Desvio Padrão (log10)", f"{params_lp3['std_log']:.3f}")
-                col6.metric("Assimetria (log10)", f"{params_lp3['skew']:.3f}")
-                col7, col8 = st.columns(2)
-                metricas_aderencia(params_lp3, col7, col8)
-
-                st.markdown("##### **Distribuição GEV (Generalizada de Valores Extremos)**")
-                col9, col10, col11 = st.columns(3)
-                col9.metric("Posição (μ)", f"{params_gev['loc']:.2f} mm")
-                col10.metric("Escala (σ)", f"{params_gev['scale']:.2f} mm")
-                col11.metric("Forma (ξ)", f"{params_gev['xi']:.3f}",
-                             help="ξ > 0: cauda pesada (Fréchet); ξ = 0: Gumbel; ξ < 0: cauda limitada (Weibull).")
-                col12, col13 = st.columns(2)
-                metricas_aderencia(params_gev, col12, col13)
+                params = {"Gumbel": params_gumbel, "Log-Pearson III": params_lp3, "GEV": params_gev}
+                maximas_usadas = selecao["maximas_usadas"] if selecao else None
                 aviso_gev = aviso_gev_serie_curta(len(selecao["anos_usados"]), params_gev) if selecao else None
-                if aviso_gev:
-                    st.warning(aviso_gev)
+
+                aba_curvas, aba_ajuste, aba_prob, aba_diag = st.tabs(
+                    ["Chuvas por período de retorno", "Ajuste e aderência", "Gráfico de probabilidade", "Diagnósticos"])
+
+                # --- Chuvas por TR ---
+                with aba_curvas:
+                    c_graf, c_tab = st.columns([3, 2])
+                    fig_idf = go.Figure()
+                    for nome in DISTRIBUICOES:
+                        fig_idf.add_trace(go.Scatter(x=df_idf["TR (anos)"], y=df_idf[f"{PREFIXO[nome]}_{d}h (mm)"],
+                                                     mode='lines+markers', name=nome, line=dict(color=CORES[nome])))
+                    fig_idf.update_layout(
+                        xaxis_title="Período de retorno (anos)", yaxis_title=f"Chuva de {fmt_duracao(d)} (mm)",
+                        xaxis=dict(type="log", tickvals=TRS_PADRAO, ticktext=[str(t) for t in TRS_PADRAO]),
+                        template="plotly_white", height=380, margin=dict(t=10, b=10, l=10, r=10),
+                        paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+                        legend=dict(orientation="h", y=1.1, x=0))
+                    c_graf.plotly_chart(fig_idf, use_container_width=True, config={'displayModeBar': False})
+                    tab_tr = pd.DataFrame({"TR (anos)": df_idf["TR (anos)"].astype(int)})
+                    for nome in DISTRIBUICOES:
+                        tab_tr[f"{PREFIXO[nome]} (mm)"] = df_idf[f"{PREFIXO[nome]}_{d}h (mm)"].astype(float)
+                    with c_tab:
+                        st.dataframe(tabela_br(tab_tr, 1), hide_index=True, use_container_width=True)
+                        st.caption(f"Intensidade média: i = P / {fmt_duracao(d)}.")
+                    botoes_exportar(df_idf.round(3), f"idf_{fmt_duracao(d).replace(' ', '')}")
+
+                # --- Ajuste e aderência ---
+                with aba_ajuste:
+                    def status(p):
+                        return "✅ adequada" if p > 0.05 else "⚠️ rejeitada"
+                    linhas = []
+                    for nome, pr in params.items():
+                        if nome == "Gumbel":
+                            par = f"μ = {num(pr['mu'])} mm; β = {num(pr['beta'])} mm"
+                        elif nome == "Log-Pearson III":
+                            par = (f"média = {num(pr['mean_log'], 3)}; desvio = {num(pr['std_log'], 3)}; "
+                                   f"assimetria = {num(pr['skew'], 3)} (log10)")
+                        else:
+                            par = f"μ = {num(pr['loc'])} mm; σ = {num(pr['scale'])} mm; ξ = {num(pr['xi'], 3)}"
+                        linhas.append({"Distribuição": nome, "Parâmetros": par,
+                                       "K-S (p)": num(pr['ks_p'], 3), "Anderson-Darling (p)": num(pr['ad_p'], 3),
+                                       "Resultado (5%)": status(min(pr['ks_p'], pr['ad_p']))})
+                    st.dataframe(pd.DataFrame(linhas), hide_index=True, use_container_width=True,
+                                 column_config={"Parâmetros": st.column_config.TextColumn(width="large")})
+                    st.caption(
+                        f"p-valores por Monte Carlo ({N_MC_ADERENCIA} amostras, semente fixa), com os parâmetros reestimados "
+                        "em cada amostra. p abaixo de 0,05 em qualquer dos testes: a distribuição não representa bem os dados. "
+                        "GEV: ξ > 0, cauda pesada; ξ = 0, Gumbel; ξ < 0, cauda limitada."
+                    )
+                    if aviso_gev:
+                        st.warning(aviso_gev)
 
                 # --- Gráfico de probabilidade ---
-                st.divider()
-                st.subheader("Gráfico de Probabilidade")
-                st.caption(
-                    "Pontos: máximas anuais observadas, com o período de retorno empírico de Weibull, TR = (n + 1)/m "
-                    "(m = ordem do maior para o menor). Curvas: distribuições ajustadas. Uma boa distribuição passa "
-                    "perto dos pontos, sobretudo dos maiores valores."
-                )
-                maximas_usadas = selecao["maximas_usadas"] if selecao else None
-                if maximas_usadas is not None and len(maximas_usadas) >= 5:
-                    pos = posicoes_de_plotagem(maximas_usadas.values)
-                    trs_curva = np.unique(np.round(np.geomspace(1.05, 200, 60), 3))
-                    faixa_de = st.selectbox("Faixa de confiança de 90% (bootstrap paramétrico):",
-                                            ["Nenhuma"] + list(DISTRIBUICOES), key="faixa_dist")
-                    fig_p = go.Figure()
-                    if faixa_de != "Nenhuma":
-                        with st.spinner("Calculando a faixa de confiança (200 amostras simuladas)..."):
-                            inf, sup = cached_faixa(faixa_de, tuple(maximas_usadas.values), tuple(trs_curva))
-                        fig_p.add_trace(go.Scatter(x=np.concatenate([trs_curva, trs_curva[::-1]]),
-                                                   y=np.concatenate([sup, inf[::-1]]), fill="toself",
-                                                   fillcolor="rgba(31,111,178,0.12)", line=dict(width=0),
-                                                   name=f"Faixa de 90% ({faixa_de})", hoverinfo="skip"))
-                    for nome in DISTRIBUICOES:
-                        p = ajustar_distribuicao(nome, maximas_usadas.values)
-                        fig_p.add_trace(go.Scatter(x=trs_curva, y=[quantil(nome, p, t) for t in trs_curva],
-                                                   mode="lines", name=nome, line=dict(color=CORES[nome])))
-                    fig_p.add_trace(go.Scatter(x=pos["TR empírico (anos)"], y=pos["Precipitação (mm)"], mode="markers",
-                                               name="Observado (Weibull)", marker=dict(color="#1F2328", size=8)))
-                    fig_p.update_layout(xaxis_type="log", xaxis_title="Período de retorno (anos)",
-                                        yaxis_title="Precipitação (mm)", template="plotly_white", height=480,
-                                        title=f"Máximas anuais de {fmt_duracao(d)} e distribuições ajustadas",
-                                        paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                                        legend=dict(yanchor="top", y=0.99, xanchor="left", x=0.01))
-                    st.plotly_chart(fig_p, use_container_width=True)
-                    with st.expander("Ver tabela das posições de plotagem"):
-                        st.dataframe(pos.round(3), use_container_width=True)
-                        botoes_exportar(pos.round(4), "posicoes_de_plotagem")
-
-                # --- Diagnósticos da série ---
-                if maximas_usadas is not None and len(maximas_usadas) >= 4:
-                    st.divider()
-                    st.subheader("Diagnósticos da Série de Máximas")
+                with aba_prob:
                     st.caption(
-                        "**Valores atípicos** (Grubbs-Beck, Bulletin 17B, nível de 10%): um valor muito acima ou abaixo dos "
-                        "demais pode ser erro de registro ou um evento raro; confira antes de excluir. **Tendência** "
-                        "(Mann-Kendall): a análise de frequência supõe que as máximas não mudam sistematicamente ao longo "
-                        "dos anos (estacionariedade); p-valor abaixo de 0,05 indica tendência."
+                        "Pontos: máximas anuais observadas, com o período de retorno empírico de Weibull, TR = (n + 1)/m "
+                        "(m = ordem do maior para o menor). Curvas: distribuições ajustadas. Uma boa distribuição passa "
+                        "perto dos pontos, sobretudo dos maiores valores."
                     )
-                    gb = grubbs_beck(maximas_usadas)
-                    mk = mann_kendall(maximas_usadas)
-                    c1, c2 = st.columns(2)
-                    with c1:
-                        if gb["valido"]:
-                            c1.metric("Limites de Grubbs-Beck (mm)", f"{gb['limite_baixo']:.1f} a {gb['limite_alto']:.1f}",
-                                      help=f"K_N = {gb['K_N']:.3f} para {gb['n']} anos, em escala log10.")
-                            atip = [f"{a} ({v:.1f} mm, alto)" for a, v in gb["altos"]] + [f"{a} ({v:.1f} mm, baixo)" for a, v in gb["baixos"]]
-                            if atip:
-                                st.warning("Valores atípicos: " + ", ".join(atip) + ".")
-                            else:
-                                st.success("Nenhum valor atípico.")
-                        else:
-                            st.info(gb["motivo"])
-                    with c2:
-                        c2.metric("Mann-Kendall (p-valor)", f"{mk['p']:.3f}",
-                                  delta="Sem tendência significativa" if mk["p"] >= 0.05 else "Tendência significativa",
-                                  delta_color="off" if mk["p"] >= 0.05 else "inverse")
-                        st.caption(f"Declividade de Sen: {mk['sen_mm_ano']:+.2f} mm/ano (S = {mk['S']}, Z = {mk['Z']:.2f}, {mk['n']} anos).")
-
-                # --- Consistência entre durações ---
-                st.divider()
-                st.subheader("Consistência entre Durações")
-                st.caption("A chuva de uma duração não pode ser maior que a de uma duração mais longa, para o mesmo TR. "
-                           "A verificação ajusta as três distribuições em todas as durações (sem os testes de aderência).")
-                if st.button("Verificar consistência entre durações"):
-                    with st.spinner("Ajustando as distribuições em todas as durações..."):
-                        res = {}
+                    if maximas_usadas is not None and len(maximas_usadas) >= 5:
+                        pos = posicoes_de_plotagem(maximas_usadas.values)
+                        trs_curva = np.unique(np.round(np.geomspace(1.05, 200, 60), 3))
+                        faixa_de = st.segmented_control("Faixa de confiança de 90% (bootstrap paramétrico)",
+                                                        ["Nenhuma"] + list(DISTRIBUICOES), default="Nenhuma",
+                                                        key="faixa_dist") or "Nenhuma"
+                        fig_p = go.Figure()
+                        if faixa_de != "Nenhuma":
+                            with st.spinner("Calculando a faixa de confiança (200 amostras simuladas)..."):
+                                inf, sup = cached_faixa(faixa_de, tuple(maximas_usadas.values), tuple(trs_curva))
+                            fig_p.add_trace(go.Scatter(x=np.concatenate([trs_curva, trs_curva[::-1]]),
+                                                       y=np.concatenate([sup, inf[::-1]]), fill="toself",
+                                                       fillcolor="rgba(31,111,178,0.12)", line=dict(width=0),
+                                                       name=f"Faixa de 90% ({faixa_de})", hoverinfo="skip"))
                         for nome in DISTRIBUICOES:
-                            tab, _ = cached_tabela_idf(df, nome, selecao["cobertura_minima"] if selecao else COBERTURA_MINIMA_ANO, corrigir())
-                            res[nome] = consistencia_entre_duracoes(tab) if not tab.empty else None
-                        st.session_state["consistencia"] = res
-                if st.session_state.get("consistencia"):
-                    for nome, prob in st.session_state["consistencia"].items():
-                        if prob is None:
-                            st.info(f"{nome}: durações insuficientes.")
-                        elif prob.empty:
-                            st.success(f"{nome}: consistente em todas as durações e TR.")
-                        else:
-                            st.warning(f"{nome}: a precipitação diminui com a duração em {len(prob)} caso(s).")
-                            st.dataframe(prob.round(1), use_container_width=True, hide_index=True)
+                            pr = ajustar_distribuicao(nome, maximas_usadas.values)
+                            fig_p.add_trace(go.Scatter(x=trs_curva, y=[quantil(nome, pr, t) for t in trs_curva],
+                                                       mode="lines", name=nome, line=dict(color=CORES[nome])))
+                        fig_p.add_trace(go.Scatter(x=pos["TR empírico (anos)"], y=pos["Precipitação (mm)"], mode="markers",
+                                                   name="Observado (Weibull)", marker=dict(color="#1F2328", size=8)))
+                        fig_p.update_layout(xaxis=dict(type="log", tickvals=[1, 2, 5, 10, 20, 50, 100, 200],
+                                                       ticktext=["1", "2", "5", "10", "20", "50", "100", "200"]),
+                                            xaxis_title="Período de retorno (anos)",
+                                            yaxis_title=f"Chuva de {fmt_duracao(d)} (mm)", template="plotly_white",
+                                            height=440, margin=dict(t=10, b=10, l=10, r=10),
+                                            paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+                                            legend=dict(yanchor="top", y=0.99, xanchor="left", x=0.01))
+                        st.plotly_chart(fig_p, use_container_width=True, config={'displayModeBar': False})
+                        with st.expander("Ver a tabela das posições de plotagem"):
+                            st.dataframe(tabela_br(pos, 3), use_container_width=True, hide_index=True)
+                            botoes_exportar(pos.round(4), "posicoes_de_plotagem")
+
+                # --- Diagnósticos ---
+                with aba_diag:
+                    if maximas_usadas is not None and len(maximas_usadas) >= 4:
+                        gb = grubbs_beck(maximas_usadas)
+                        mk = mann_kendall(maximas_usadas)
+                        c1, c2 = st.columns(2)
+                        with c1.container(border=True):
+                            st.markdown("**Valores atípicos** (Grubbs-Beck, Bulletin 17B, nível de 10%)")
+                            if gb["valido"]:
+                                st.markdown(f"Limites: {num(gb['limite_baixo'], 1)} a {num(gb['limite_alto'], 1)} mm "
+                                            f"(K_N = {num(gb['K_N'], 3)}, {gb['n']} anos)")
+                                atip = ([f"{a} ({num(v, 1)} mm, alto)" for a, v in gb["altos"]]
+                                        + [f"{a} ({num(v, 1)} mm, baixo)" for a, v in gb["baixos"]])
+                                if atip:
+                                    st.warning("Valores atípicos: " + ", ".join(atip) + ". Confira nos registros originais.")
+                                else:
+                                    st.success("Nenhum valor atípico.")
+                            else:
+                                st.info(gb["motivo"])
+                            st.caption("Um valor muito acima ou abaixo dos demais pode ser erro de registro ou um evento "
+                                       "raro; confira antes de excluir.")
+                        with c2.container(border=True):
+                            st.markdown("**Tendência** (Mann-Kendall)")
+                            st.markdown(f"p = {num(mk['p'], 3)}; declividade de Sen: {mk['sen_mm_ano']:+.2f} mm/ano".replace(".", ","))
+                            if mk["p"] >= 0.05:
+                                st.success("Sem tendência significativa (5%).")
+                            else:
+                                st.warning("Tendência significativa: a hipótese de estacionariedade é questionável.")
+                            st.caption("A análise de frequência supõe que as máximas não mudam sistematicamente ao longo "
+                                       "dos anos (estacionariedade).")
+                    with st.container(border=True):
+                        st.markdown("**Consistência entre durações**")
+                        st.caption("A chuva de uma duração não pode ser maior que a de uma duração mais longa, para o mesmo "
+                                   "TR. A verificação ajusta as três distribuições em todas as durações.")
+                        if st.button("Verificar consistência entre durações"):
+                            with st.spinner("Ajustando as distribuições em todas as durações..."):
+                                res = {}
+                                for nome in DISTRIBUICOES:
+                                    tab, _ = cached_tabela_idf(df, nome, selecao["cobertura_minima"] if selecao else COBERTURA_MINIMA_ANO, corrigir())
+                                    res[nome] = consistencia_entre_duracoes(tab) if not tab.empty else None
+                                st.session_state["consistencia"] = res
+                        if st.session_state.get("consistencia"):
+                            for nome, prob in st.session_state["consistencia"].items():
+                                if prob is None:
+                                    st.info(f"{nome}: durações insuficientes.")
+                                elif prob.empty:
+                                    st.success(f"{nome}: consistente em todas as durações e TR.")
+                                else:
+                                    st.warning(f"{nome}: a precipitação diminui com a duração em {len(prob)} caso(s).")
+                                    st.dataframe(tabela_br(prob, 1), use_container_width=True, hide_index=True)
+
+            if selecao:
+                with st.expander("Ver a cobertura e a máxima de cada ano"):
+                    st.dataframe(tabela_br(selecao["tabela"], 1), use_container_width=True, hide_index=True)
+                    botoes_exportar(selecao["tabela"], "cobertura_e_maximas")
 
 # --- ABA: EQUAÇÃO IDF ---
 elif pagina_selecionada == "Equação IDF":
@@ -703,21 +714,23 @@ elif pagina_selecionada == "Equação IDF":
     if "eq_modo" not in st.session_state:
         st.session_state["eq_modo"] = ("Ajustar a partir da série carregada" if tem_serie()
                                        else "Digitar os parâmetros de uma equação publicada")
-    modo = st.radio("Origem da equação:", ["Ajustar a partir da série carregada", "Digitar os parâmetros de uma equação publicada"],
-                    key="eq_modo")
+    modo = st.segmented_control("Origem da equação", ["Ajustar a partir da série carregada",
+                                                      "Digitar os parâmetros de uma equação publicada"],
+                                key="eq_modo") or "Digitar os parâmetros de uma equação publicada"
 
     if modo.startswith("Ajustar"):
         if not tem_serie():
             st.warning("Carregue uma série de chuva na aba Série de Chuva, ou digite os parâmetros de uma equação publicada.")
         else:
             df = st.session_state.df
-            c1, c2 = st.columns(2)
-            dist_eq = c1.selectbox("Distribuição usada nas curvas IDF:", list(DISTRIBUICOES), key="eq_dist")
-            cob_eq = c2.number_input("Cobertura mínima do ano (%):", 0.0, 100.0, float(COBERTURA_MINIMA_ANO), 5.0, key="eq_cob")
+            c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+            dist_eq = c1.segmented_control("Distribuição usada nas curvas IDF", list(DISTRIBUICOES), default="Gumbel",
+                                           key="eq_dist") or "Gumbel"
+            cob_eq = c2.number_input("Cobertura mínima do ano (%)", 0.0, 100.0, float(COBERTURA_MINIMA_ANO), 5.0, key="eq_cob")
             st.caption("Durações usadas: " + ", ".join(fmt_duracao(d) for d in duracoes_disponiveis(df))
                        + (" (máximas com correção de intervalo fixo)" if corrigir() and not serie_diaria(df) else "")
                        + "; períodos de retorno: " + ", ".join(str(t) for t in TRS_PADRAO) + " anos.")
-            if st.button("Ajustar Equação"):
+            if st.button("Ajustar Equação", type="primary"):
                 with st.spinner("Ajustando as distribuições em todas as durações e a equação..."):
                     tab, n_anos = cached_tabela_idf(df, dist_eq, cob_eq, corrigir())
                     if tab.empty or tab["Duração (min)"].nunique() < 3:
@@ -740,7 +753,7 @@ elif pagina_selecionada == "Equação IDF":
         tmin = c5.number_input("Duração mínima de validade (min)", min_value=1.0, value=5.0, key="eq_tmin")
         tmax = c6.number_input("Duração máxima de validade (min)", min_value=1.0, value=1440.0, key="eq_tmax")
         fonte = c7.text_input("Fonte da equação (opcional)", key="eq_fonte")
-        if st.button("Usar esta Equação"):
+        if st.button("Usar esta Equação", type="primary"):
             st.session_state["equacao_idf"] = {
                 "K": K, "a": a, "b": b, "c": c, "t_min": tmin, "t_max": tmax, "tr_min": None, "tr_max": None,
                 "R2": None, "erro_rel_max": None,
@@ -751,18 +764,22 @@ elif pagina_selecionada == "Equação IDF":
     if eq:
         st.divider()
         st.subheader("Equação em uso")
-        st.latex(rf"i = \frac{{{eq['K']:.3f}\cdot TR^{{{eq['a']:.4f}}}}}{{(t + {eq['b']:.3f})^{{{eq['c']:.4f}}}}}")
-        st.caption(f"Origem: {eq['origem']}. Validade: durações de {eq['t_min']:g} a {eq['t_max']:g} min"
-                   + (f" e TR de {eq['tr_min']:g} a {eq['tr_max']:g} anos." if eq.get("tr_min") else "."))
+        c_eq, c_ind = st.columns([3, 2], vertical_alignment="center")
+        with c_eq:
+            st.latex(rf"i = \frac{{{num(eq['K'], 3)}\cdot TR^{{{num(eq['a'], 4)}}}}}{{(t + {num(eq['b'], 3)})^{{{num(eq['c'], 4)}}}}}"
+                     .replace(",", "{,}"))
+            st.caption(f"i em mm/h, TR em anos, t em minutos. Origem: {eq['origem']}. Validade: durações de "
+                       f"{eq['t_min']:g} a {eq['t_max']:g} min"
+                       + (f" e TR de {eq['tr_min']:g} a {eq['tr_max']:g} anos." if eq.get("tr_min") else "."))
         if "tabela" in eq:
             incons = consistencia_entre_duracoes(eq["tabela"])
             if not incons.empty:
                 st.warning(f"As curvas IDF usadas no ajuste são inconsistentes entre durações em {len(incons)} caso(s) "
                            "(a chuva diminui com a duração). Considere outra distribuição; veja a aba Curvas IDF.")
         if eq.get("R2") is not None:
-            c1, c2 = st.columns(2)
-            c1.metric("R² (em ln i)", f"{eq['R2']:.4f}")
-            c2.metric("Maior desvio em relação às curvas IDF", f"{eq['erro_rel_max'] * 100:.1f}%",
+            c1, c2 = c_ind.columns(2)
+            c1.metric("R² (em ln i)", num(eq['R2'], 4))
+            c2.metric("Maior desvio", f"{num(eq['erro_rel_max'] * 100, 1)}%",
                       help="Maior diferença relativa entre a intensidade da equação e a da curva IDF ajustada, entre todas as durações e TR.")
             if eq["erro_rel_max"] > 0.10:
                 st.warning("A equação se afasta mais de 10% das curvas IDF em algum ponto. Confira a tabela "
@@ -779,17 +796,18 @@ elif pagina_selecionada == "Equação IDF":
                 fig_eq.add_trace(go.Scatter(x=sub["Duração (min)"], y=sub["i (mm/h)"], mode="markers", showlegend=False,
                                             marker=dict(color=cores_tr[k % len(cores_tr)], size=7)))
         fig_eq.update_layout(xaxis_type="log", yaxis_type="log", xaxis_title="Duração (min)",
-                             yaxis_title="Intensidade (mm/h)", template="plotly_white", height=460,
-                             title="Curvas IDF pela equação (linhas) e pelas distribuições (pontos)",
+                             yaxis_title="Intensidade (mm/h)", template="plotly_white", height=440,
+                             margin=dict(t=10, b=10, l=10, r=10),
                              paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-        st.plotly_chart(fig_eq, use_container_width=True)
+        st.markdown("**Curvas IDF** — linhas: equação; pontos: distribuições ajustadas")
+        st.plotly_chart(fig_eq, use_container_width=True, config={'displayModeBar': False})
         if "tabela" in eq:
             comp = eq["tabela"].copy()
             comp["i pela equação (mm/h)"] = intensidade_equacao(eq["K"], eq["a"], eq["b"], eq["c"],
                                                                 comp["TR (anos)"], comp["Duração (min)"])
             comp["Diferença (%)"] = (comp["i pela equação (mm/h)"] / comp["i (mm/h)"] - 1) * 100
             with st.expander("Comparar a equação com as curvas IDF"):
-                st.dataframe(comp.round(2), use_container_width=True)
+                st.dataframe(tabela_br(comp, 1), use_container_width=True, hide_index=True)
                 botoes_exportar(comp.round(3), "equacao_idf_comparacao")
 
 # --- ABA: TEMPO DE CONCENTRAÇÃO ---
@@ -804,21 +822,27 @@ elif pagina_selecionada == "Tempo de Concentração":
         "Em trechos de cabeceira de redes de microdrenagem, é usual adotar um tempo de concentração inicial de "
         "**10 minutos** (SUDERHSA, 2002, seção 6.3.2), que pode ser superestimado em áreas muito impermeáveis e íngremes."
     )
-    metodo_tc = st.selectbox("Selecione o método de cálculo:", ["Kirpich", "Giandotti", "Comparar métodos (Silveira, 2005)"])
+    metodo_tc = st.segmented_control("Método", ["Kirpich", "Giandotti", "Comparar métodos (Silveira, 2005)"],
+                                     default="Kirpich", key="tc_metodo_sel") or "Kirpich"
+    if metodo_tc != "Comparar métodos (Silveira, 2005)":
+        col_dados, col_res = st.columns([3, 2])
+    else:
+        col_dados, col_res = st.container(), st.container()
 
     if metodo_tc == "Kirpich":
-        with st.container(border=True):
-            c1, c2, c3 = st.columns(3)
+        with col_dados.container(border=True):
+            st.markdown("**Dados da bacia**")
+            c1, c2 = st.columns(2)
             with c1:
                 L_kirpich = st.number_input("Comprimento do curso d'água (m)", min_value=1.0, value=500.0)
             with c2:
                 i_kirpich = st.number_input("Declividade média (m/m)", min_value=0.001, value=0.05, format="%.3f")
-            with c3:
+            with c1:
                 A_kirpich = st.number_input(
                     "Área da bacia (km²)", min_value=0.001, value=0.10, format="%.3f",
                     help="Não entra na fórmula de Kirpich; é usada apenas para verificar a faixa de aplicabilidade do método."
                 )
-        if st.button("Calcular Tc (Kirpich)"):
+        if col_dados.button("Calcular Tc (Kirpich)", type="primary"):
             tc_min = calcular_tc_kirpich(L_kirpich, i_kirpich)
             st.session_state["tc_min"] = tc_min
             st.session_state["tc_memoria"] = memoria_kirpich(L_kirpich, i_kirpich, tc_min)
@@ -828,12 +852,13 @@ elif pagina_selecionada == "Tempo de Concentração":
             st.session_state["tc_metodo"] = "Kirpich"
 
     elif metodo_tc == "Giandotti":
-        st.info(
+        col_dados.info(
             f"O método de Giandotti foi desenvolvido para bacias maiores "
             f"({GIANDOTTI_FAIXA_AREA_KM2[0]:g} a {GIANDOTTI_FAIXA_AREA_KM2[1]:g} km²) e está fora do escopo de microdrenagem. "
             "Está incluído no PLUVIAH para comparação didática."
         )
-        with st.container(border=True):
+        with col_dados.container(border=True):
+            st.markdown("**Dados da bacia**")
             c1, c2 = st.columns(2)
             c3, c4 = st.columns(2)
             with c1:
@@ -844,7 +869,7 @@ elif pagina_selecionada == "Tempo de Concentração":
                 H_media = st.number_input("Altitude média da bacia (m)", value=120.0)
             with c4:
                 H_exutorio = st.number_input("Cota do exutório (m)", value=100.0)
-        if st.button("Calcular Tc (Giandotti)"):
+        if col_dados.button("Calcular Tc (Giandotti)", type="primary"):
             H_giandotti = H_media - H_exutorio
             if H_giandotti > 0:
                 tc_min = calcular_tc_giandotti(A_giandotti, L_giandotti, H_giandotti)
@@ -855,7 +880,7 @@ elif pagina_selecionada == "Tempo de Concentração":
                     for a in verificar_faixa_giandotti(A_giandotti)]
                 st.session_state["tc_metodo"] = "Giandotti"
             else:
-                st.warning("A altitude média da bacia deve ser maior que a cota do exutório (H > 0).")
+                col_dados.warning("A altitude média da bacia deve ser maior que a cota do exutório (H > 0).")
 
     elif metodo_tc.startswith("Comparar"):
         st.caption(
@@ -882,7 +907,7 @@ elif pagina_selecionada == "Tempo de Concentração":
                                     help="Silveira (2005) adotou 35 mm/h, valor de referência de McCuen et al. (1984).")
             N_cmp = c3.selectbox("Superfície (Kerby-Hathaway)", list(N_KERBY), index=2, key="cmp_N")
             k_cmp = c4.selectbox("Terreno (DNOS)", list(K_DNOS), index=1, key="cmp_k")
-        if st.button("Comparar Métodos"):
+        if st.button("Comparar Métodos", type="primary"):
             st.session_state["tc_comparacao"] = comparar_metodos(
                 A_cmp, L_cmp, S_cmp, dict(CN=CN_cmp, Aimp=Aimp_cmp, C=C_cmp, p_mata=p_cmp, n=n_cmp, i=i_cmp,
                                           N=N_KERBY[N_cmp], k=K_DNOS[k_cmp]))
@@ -892,10 +917,11 @@ elif pagina_selecionada == "Tempo de Concentração":
                 x=tab_tc["Tc (min)"], y=tab_tc["Método"], orientation="h",
                 marker_color=["#1F6FB2" if d != "não" else "#B0B8C4" for d in tab_tc["Dentro da faixa"]]))
             fig_tc.update_layout(xaxis_title="Tempo de concentração (min)", template="plotly_white",
-                                 height=520, title="Tc por fórmula (cinza: bacia fora da faixa de origem)",
+                                 height=520, margin=dict(t=10, b=10, l=10, r=10),
                                  yaxis=dict(autorange="reversed"), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-            st.plotly_chart(fig_tc, use_container_width=True)
-            st.dataframe(tab_tc.round(1), use_container_width=True, hide_index=True)
+            st.markdown("**Tc por fórmula** — em cinza, fórmulas cuja faixa de origem não inclui a bacia")
+            st.plotly_chart(fig_tc, use_container_width=True, config={'displayModeBar': False})
+            st.dataframe(tabela_br(tab_tc, 1), use_container_width=True, hide_index=True)
             botoes_exportar(tab_tc.round(2), "tempo_de_concentracao_metodos")
             c1, c2 = st.columns([2, 1])
             escolhido = c1.selectbox("Adotar o Tc de:", list(tab_tc["Método"]), key="cmp_escolhido")
@@ -913,12 +939,16 @@ elif pagina_selecionada == "Tempo de Concentração":
                     f"{num(tab_tc['Tc (min)'].min(), 1)} a {num(tab_tc['Tc (min)'].max(), 1)} min)",
                 ]
 
-    if st.session_state.get("tc_metodo") == metodo_tc and st.session_state.get("tc_min"):
-        rotulo = st.session_state.get("cmp_escolhido", metodo_tc) if metodo_tc.startswith("Comparar") else metodo_tc
-        st.success(f"Tempo de concentração adotado ({rotulo}): **{st.session_state['tc_min']:.2f} minutos**")
-        for alerta in st.session_state.get("tc_alertas", []):
-            st.warning(alerta)
-        mostrar_memoria(st.session_state["tc_memoria"], "Tempo de concentração")
+    with col_res:
+        if st.session_state.get("tc_metodo") == metodo_tc and st.session_state.get("tc_min"):
+            rotulo = st.session_state.get("cmp_escolhido", metodo_tc) if metodo_tc.startswith("Comparar") else metodo_tc
+            with st.container(border=True):
+                st.metric(f"Tempo de concentração adotado ({rotulo})", f"{num(st.session_state['tc_min'])} min")
+                for alerta in st.session_state.get("tc_alertas", []):
+                    st.warning(alerta)
+            mostrar_memoria(st.session_state["tc_memoria"], "Tempo de concentração")
+        elif metodo_tc != "Comparar métodos (Silveira, 2005)":
+            st.info("Preencha os dados da bacia e clique em calcular.")
 
 # --- ABA: CHUVA DE PROJETO ---
 elif pagina_selecionada == "Chuva de Projeto":
@@ -934,9 +964,12 @@ elif pagina_selecionada == "Chuva de Projeto":
         st.caption("Valores usuais na literatura técnica brasileira. Regulamentos municipais e exigências do órgão "
                    "financiador prevalecem; veja também a aba Normas e Referências.")
         st.dataframe(TR_RECOMENDADO, hide_index=True, use_container_width=True)
-    fonte = st.radio("Fonte da intensidade:", fontes, index=0 if eq_atual() else 1, key="chuva_fonte")
+    if "chuva_fonte" not in st.session_state:
+        st.session_state["chuva_fonte"] = fontes[0] if eq_atual() or not st.session_state.get("gumbel_params_tuple") else fontes[1]
+    fonte = st.segmented_control("Fonte da intensidade", fontes, key="chuva_fonte") or fontes[0]
 
-    with st.container(border=True):
+    col_dados, col_res = st.columns([3, 2])
+    with col_dados.container(border=True):
         col1, col2 = st.columns(2)
         with col1:
             tr_tab4 = st.number_input("Período de Retorno (anos):", min_value=1, step=1, value=10)
@@ -949,12 +982,12 @@ elif pagina_selecionada == "Chuva de Projeto":
                 st.caption(f"Duração sugerida = tempo de concentração calculado ({tc:.1f} min).")
         else:
             with col2:
-                metodo_tab4 = st.radio("Método de Cálculo:", list(DISTRIBUICOES))
+                metodo_tab4 = st.radio("Distribuição", list(DISTRIBUICOES))
             dur_ajuste = st.session_state.get('duracao_idf_calculada')
             if dur_ajuste:
                 st.caption(f"Duração da chuva: {fmt_duracao(dur_ajuste)}, a duração em que a distribuição foi ajustada.")
 
-        if st.button("Calcular Chuva de Projeto"):
+        if st.button("Calcular Chuva de Projeto", type="primary"):
             if fonte == fontes[0]:
                 eq = eq_atual()
                 if not eq:
@@ -988,17 +1021,18 @@ elif pagina_selecionada == "Chuva de Projeto":
                         'chuva_proj_aviso': None,
                     })
 
-    if st.session_state.get('show_project_results', False):
-        st.divider()
-        st.subheader("Resultados")
-        col1, col2 = st.columns(2)
-        col1.metric("Chuva de Projeto (mm)", f"{st.session_state.get('chuva_proj_result', 0):.2f}")
-        col2.metric("Intensidade de Projeto (mm/h)", f"{st.session_state.get('intensidade_proj_result', 0):.2f}")
-        if st.session_state.get('chuva_proj_aviso'):
-            st.warning(st.session_state['chuva_proj_aviso'])
-        mostrar_memoria(st.session_state['chuva_proj_memoria'], "Chuva de projeto")
-    else:
-        st.info("Aguardando cálculo da chuva de projeto.")
+    with col_res:
+        if st.session_state.get('show_project_results', False):
+            with st.container(border=True):
+                st.metric("Intensidade de projeto", f"{num(st.session_state.get('intensidade_proj_result', 0))} mm/h")
+                st.metric("Chuva de projeto", f"{num(st.session_state.get('chuva_proj_result', 0))} mm",
+                          help=f"TR = {st.session_state.get('chuva_proj_tr')} anos; duração = "
+                               f"{num(st.session_state.get('chuva_proj_duracao_min') or 0, 1)} min")
+                if st.session_state.get('chuva_proj_aviso'):
+                    st.warning(st.session_state['chuva_proj_aviso'])
+            mostrar_memoria(st.session_state['chuva_proj_memoria'], "Chuva de projeto")
+        else:
+            st.info("Escolha o período de retorno e a duração e clique em calcular.")
 
 # --- ABA: HIETOGRAMA ---
 elif pagina_selecionada == "Hietograma":
@@ -1015,12 +1049,13 @@ elif pagina_selecionada == "Hietograma":
         st.warning("Defina uma equação de chuvas intensas na aba Equação IDF primeiro.")
     else:
         tc = st.session_state.get("tc_min")
-        c1, c2, c3 = st.columns(3)
+        caixa = st.container(border=True)
+        c1, c2, c3 = caixa.columns(3)
         tr_h = c1.number_input("Período de retorno (anos)", min_value=1, value=10, key="hiet_tr")
         dur_h = c2.number_input("Duração total da chuva (min)", min_value=5.0,
                                 value=float(max(60.0, 2 * round(tc or 0))), step=5.0, key="hiet_dur")
         dt_h = c3.number_input("Intervalo de tempo (min)", min_value=1.0, value=10.0, step=1.0, key="hiet_dt")
-        if st.button("Gerar Hietograma"):
+        if caixa.button("Gerar Hietograma", type="primary"):
             try:
                 st.session_state["hietograma"] = hietograma_blocos_alternados(eq["K"], eq["a"], eq["b"], eq["c"], tr_h, dur_h, dt_h)
                 st.session_state["hietograma_params"] = (tr_h, dur_h, dt_h)
@@ -1032,15 +1067,21 @@ elif pagina_selecionada == "Hietograma":
             if dt_h < eq["t_min"] or dur_h > eq["t_max"]:
                 st.warning(f"O hietograma usa durações de {dt_h:g} a {dur_h:g} min, mas a equação vale de "
                            f"{eq['t_min']:g} a {eq['t_max']:g} min: os blocos fora dessa faixa são extrapolação.")
+            m1, m2, m3 = st.columns(3)
+            m1.metric("Chuva total", f"{num(h['Altura (mm)'].sum(), 1)} mm")
+            m2.metric("Bloco mais intenso", f"{num(h['Altura (mm)'].max(), 1)} mm",
+                      help=f"Intensidade de {num(h['Intensidade (mm/h)'].max(), 1)} mm/h no intervalo central.")
+            m3.metric("Intervalos", f"{len(h)} × {dt_h:g} min")
             fig_h = go.Figure(go.Bar(x=(h["Início (min)"] + h["Fim (min)"]) / 2, y=h["Altura (mm)"],
-                                     width=dt_h * 0.95, marker_color="#1F6FB2"))
-            fig_h.update_layout(xaxis_title="Tempo (min)", yaxis_title="Altura de chuva no intervalo (mm)",
-                                title=f"Hietograma — TR {tr_h} anos, {dur_h:g} min, intervalo de {dt_h:g} min "
-                                      f"(total {h['Altura (mm)'].sum():.1f} mm)",
+                                     width=dt_h * 0.95, marker_color="#1F6FB2",
+                                     hovertemplate="%{x:.0f} min: %{y:.2f} mm<extra></extra>"))
+            fig_h.update_layout(xaxis_title="Tempo (min)", yaxis_title="Chuva no intervalo (mm)", height=380,
+                                margin=dict(t=10, b=10, l=10, r=10),
                                 template="plotly_white", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-            st.plotly_chart(fig_h, use_container_width=True)
-            st.dataframe(h.round(2), use_container_width=True)
-            botoes_exportar(h.round(3), "hietograma")
+            st.plotly_chart(fig_h, use_container_width=True, config={'displayModeBar': False})
+            with st.expander("Ver a tabela do hietograma"):
+                st.dataframe(tabela_br(h, 2), use_container_width=True, hide_index=True)
+                botoes_exportar(h.round(3), "hietograma")
             n_blocos = len(h)
             mostrar_memoria([
                 f"Altura acumulada até k·Δt: P(k·Δt) = i(TR, k·Δt) · k·Δt / 60, com i pela equação de chuvas intensas",
@@ -1058,21 +1099,26 @@ elif pagina_selecionada == "Vazão de Projeto":
         "intensidade da chuva de duração igual ao tempo de concentração."
     )
     i_calculada = st.session_state.get("intensidade_proj_result")
-    origem_i = st.radio("Intensidade da chuva de projeto:",
-                        ["Calculada na aba Chuva de Projeto", "Informar o valor"],
-                        index=0 if i_calculada else 1, horizontal=True, key="vazao_origem_i")
+    col_dados, col_res = st.columns([3, 2])
+    caixa = col_dados.container(border=True)
+    caixa.markdown("**Dados**")
+    if "vazao_origem_i" not in st.session_state:
+        st.session_state["vazao_origem_i"] = "Calculada na aba Chuva de Projeto" if i_calculada else "Informar o valor"
+    origem_i = caixa.segmented_control("Intensidade da chuva de projeto",
+                                       ["Calculada na aba Chuva de Projeto", "Informar o valor"],
+                                       key="vazao_origem_i") or "Informar o valor"
     if origem_i.startswith("Calculada"):
         intensidade_chuva = i_calculada
         if intensidade_chuva:
-            st.info(f"Intensidade de projeto recuperada: **{intensidade_chuva:.2f} mm/h**")
+            caixa.markdown(f"Intensidade de projeto: **{num(intensidade_chuva)} mm/h**")
         else:
-            st.warning("Calcule a intensidade da chuva na página 'Chuva de Projeto' primeiro, ou informe o valor.")
+            caixa.warning("Calcule a intensidade da chuva na página 'Chuva de Projeto' primeiro, ou informe o valor.")
     else:
-        intensidade_chuva = st.number_input("Intensidade (mm/h)", min_value=0.1, value=80.0, key="vazao_i_manual",
+        intensidade_chuva = caixa.number_input("Intensidade (mm/h)", min_value=0.1, value=80.0, key="vazao_i_manual",
                                             help="Intensidade para a duração igual ao tempo de concentração e o "
                                                  "período de retorno do projeto, de uma equação ou curva IDF publicada.")
 
-    with st.expander("Calcular C ponderado pelas superfícies da bacia"):
+    with col_dados.expander("Calcular C ponderado pelas superfícies da bacia"):
         st.caption("Informe a área de cada tipo de superfície e o C adotado, dentro da faixa de referência. "
                    "C = Σ(Cᵢ·Aᵢ) / ΣAᵢ.")
         tabela_c = st.radio("Tabela de referência:", ["SUDERHSA (2002), Manual de Drenagem Urbana da RMC, Tab. 4.1",
@@ -1106,10 +1152,11 @@ elif pagina_selecionada == "Vazão de Projeto":
                 st.rerun()
     st.session_state.setdefault("C_input", 0.6)
     st.session_state.setdefault("A_input", 5.0)
-    C = st.number_input("Coeficiente de escoamento (C)", min_value=0.05, max_value=1.0, key="C_input")
-    A = st.number_input("Área de contribuição (ha)", min_value=0.01, key="A_input")
+    c1, c2 = caixa.columns(2)
+    C = c1.number_input("Coeficiente de escoamento (C)", min_value=0.05, max_value=1.0, key="C_input")
+    A = c2.number_input("Área de contribuição (ha)", min_value=0.01, key="A_input")
 
-    if st.button("Calcular Vazão de Projeto"):
+    if caixa.button("Calcular Vazão de Projeto", type="primary"):
         if intensidade_chuva:
             Q = calcular_vazao_racional(C, intensidade_chuva, A)
             st.session_state.update({"q_projeto": Q, "vazao_C": C, "vazao_A": A,
@@ -1117,10 +1164,16 @@ elif pagina_selecionada == "Vazão de Projeto":
                                                        st.session_state.get("C_input") == C else [])
                                                       + memoria_racional(C, intensidade_chuva, A, Q)})
         else:
-            st.error("Não foi possível calcular. A intensidade da chuva não foi definida.")
-    if st.session_state.get("q_projeto"):
-        st.success(f"**Vazão de projeto estimada: {st.session_state['q_projeto']:.3f} m³/s**")
-        mostrar_memoria(st.session_state["vazao_memoria"], "Vazão de projeto")
+            caixa.error("Não foi possível calcular. A intensidade da chuva não foi definida.")
+    with col_res:
+        if st.session_state.get("q_projeto"):
+            with st.container(border=True):
+                st.metric("Vazão de projeto", f"{num(st.session_state['q_projeto'], 3)} m³/s",
+                          help=f"{num(st.session_state['q_projeto'] * 1000, 0)} L/s")
+                st.caption("Segue como valor inicial para sarjetas, condutos, canais e cenários.")
+            mostrar_memoria(st.session_state["vazao_memoria"], "Vazão de projeto")
+        else:
+            st.info("Informe a intensidade, C e a área e clique em calcular.")
 
 # --- ABA: SARJETAS E BOCAS DE LOBO ---
 elif pagina_selecionada == "Sarjetas e Bocas de Lobo":
@@ -1223,8 +1276,9 @@ elif pagina_selecionada == "Hidrograma (SCS)":
         st.warning("Defina uma equação de chuvas intensas na aba Equação IDF primeiro.")
     else:
         tc = st.session_state.get("tc_min")
-        c1, c2, c3 = st.columns(3)
-        with st.expander("Escolher o CN pela tabela (SUDERHSA, 2002, Tab. 4.3)"):
+        caixa = st.container(border=True)
+        c1, c2, c3 = caixa.columns(3)
+        with caixa.expander("Escolher o CN pela tabela (SUDERHSA, 2002, Tab. 4.3)"):
             e1, e2 = st.columns([3, 2])
             uso_cn = e1.selectbox("Uso do solo", list(CN_SUDERHSA["Uso do solo"]), key="cn_uso")
             grupo_cn = e2.selectbox("Grupo hidrológico do solo", list(GRUPOS_SOLO), format_func=GRUPOS_SOLO.get, key="cn_grupo")
@@ -1240,14 +1294,14 @@ elif pagina_selecionada == "Hidrograma (SCS)":
                               value=float(st.session_state.get("vazao_A") or 5.0) / 100.0, format="%.3f", key="scs_A")
         tc_s = c3.number_input("Tempo de concentração (min)", min_value=1.0,
                                value=float(round(tc, 1)) if tc else 30.0, key="scs_tc")
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3 = caixa.columns(3)
         tr_s = c1.number_input("Período de retorno (anos) ", min_value=1, value=10, key="scs_tr")
         dt_rec = max(1.0, round(0.133 * tc_s))
         dt_s = c2.number_input("Intervalo de tempo Δt (min)", min_value=1.0, value=float(dt_rec), step=1.0, key="scs_dt",
                                help=f"O NEH 630 recomenda Δt ≈ 0,133·tc ({0.133 * tc_s:.1f} min) e não mais que 0,25·tp.")
         dur_s = c3.number_input("Duração da chuva (min)", min_value=5.0, value=float(max(60.0, 2 * round(tc_s))),
                                 step=5.0, key="scs_dur")
-        if st.button("Calcular Hidrograma"):
+        if caixa.button("Calcular Hidrograma", type="primary"):
             try:
                 hiet = hietograma_blocos_alternados(eq["K"], eq["a"], eq["b"], eq["c"], tr_s, dur_s, dt_s)
                 hid, res = hidrograma_scs(hiet["Altura (mm)"].values, CN_s, A_s, tc_s / 60.0, dt_s / 60.0)
@@ -1258,17 +1312,20 @@ elif pagina_selecionada == "Hidrograma (SCS)":
             d = st.session_state["scs"]
             res, hid, hiet = d["res"], d["hid"], d["hiet"]
             CN_s, A_s, tc_s, tr_s, dt_s, dur_s = d["params"]
-            c1, c2, c3 = st.columns(3)
-            c1.metric("Vazão de pico", f"{res['Vazão de pico (m³/s)']:.3f} m³/s")
-            c2.metric("Chuva efetiva", f"{res['Chuva efetiva (mm)']:.1f} mm de {res['P total (mm)']:.1f} mm")
-            c3.metric("Volume escoado", f"{res['Volume escoado (m³)']:,.0f} m³".replace(",", "."))
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Vazão de pico", f"{num(res['Vazão de pico (m³/s)'], 3)} m³/s",
+                      help=f"Aos {num(res['Tempo do pico (min)'], 0)} min.")
+            c2.metric("Chuva total", f"{num(res['P total (mm)'], 1)} mm")
+            c3.metric("Chuva efetiva", f"{num(res['Chuva efetiva (mm)'], 1)} mm",
+                      help=f"{num(100 * res['Chuva efetiva (mm)'] / res['P total (mm)'], 0)}% da chuva total escoa.")
+            c4.metric("Volume escoado", f"{res['Volume escoado (m³)']:,.0f} m³".replace(",", "."))
             if dt_s > 0.25 * res["tp (h)"] * 60:
                 st.warning(f"Δt maior que 0,25·tp ({0.25 * res['tp (h)'] * 60:.1f} min): reduza o intervalo (NEH 630, cap. 16).")
             ip = st.session_state.get("intensidade_proj_result")
             if st.session_state.get("vazao_C") and ip:
                 q_rac = st.session_state["vazao_C"] * ip * A_s * 100 / 360.0
-                st.caption(f"Para comparação: Método Racional com C = {st.session_state['vazao_C']:.2f} e a intensidade "
-                           f"de projeto ({ip:.1f} mm/h) daria {q_rac:.3f} m³/s para {A_s * 100:.1f} ha.")
+                st.caption(f"Para comparação: o Método Racional com C = {num(st.session_state['vazao_C'])} e a intensidade "
+                           f"de projeto ({num(ip, 1)} mm/h) daria {num(q_rac, 3)} m³/s para {num(A_s * 100, 1)} ha.")
             centro = (hiet["Início (min)"] + hiet["Fim (min)"]) / 2
             fig = go.Figure()
             fig.add_trace(go.Bar(x=centro, y=hiet["Altura (mm)"], name="Chuva total (mm)", marker_color="#B0B8C4",
@@ -1277,18 +1334,21 @@ elif pagina_selecionada == "Hidrograma (SCS)":
                                  width=dt_s * 0.9, yaxis="y2"))
             fig.add_trace(go.Scatter(x=hid["Tempo (min)"], y=hid["Vazão (m³/s)"], name="Vazão (m³/s)",
                                      line=dict(color="#D55E00", width=3)))
-            fig.update_layout(template="plotly_white", height=480, barmode="overlay", xaxis_title="Tempo (min)",
-                              yaxis=dict(title="Vazão (m³/s)"),
-                              yaxis2=dict(title="Chuva (mm)", overlaying="y", side="right", autorange="reversed"),
-                              title=f"Hidrograma de projeto — TR {tr_s} anos, CN {CN_s:g}",
+            p_max = float(hiet["Altura (mm)"].max())
+            fig.update_layout(template="plotly_white", height=440, barmode="overlay", xaxis_title="Tempo (min)",
+                              margin=dict(t=10, b=10, l=10, r=10),
+                              yaxis=dict(title="Vazão (m³/s)", range=[0, 1.6 * float(hid["Vazão (m³/s)"].max())]),
+                              yaxis2=dict(title="Chuva no intervalo (mm)", overlaying="y", side="right",
+                                          range=[2.5 * p_max, 0], showgrid=False, tickformat=".1f", nticks=5),
                               paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                              legend=dict(orientation="h", y=-0.2))
-            st.plotly_chart(fig, use_container_width=True)
+                              legend=dict(orientation="h", y=1.08, x=0))
+            st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
             if st.button("Usar a vazão de pico como vazão de projeto"):
                 st.session_state["q_projeto"] = res["Vazão de pico (m³/s)"]
                 st.success("Vazão de projeto atualizada para os condutos e canais.")
-            st.dataframe(hid.round(4), use_container_width=True, hide_index=True)
-            botoes_exportar(hid.round(4), "hidrograma_scs")
+            with st.expander("Ver a tabela do hidrograma"):
+                st.dataframe(tabela_br(hid, {"Tempo (min)": 0, "Vazão (m³/s)": 4}), use_container_width=True, hide_index=True)
+                botoes_exportar(hid.round(4), "hidrograma_scs")
             mostrar_memoria([
                 f"S = 25400/CN − 254 = 25400/{num(CN_s, 0)} − 254 = {num(res['S (mm)'], 1)} mm; Ia = 0,2·S = {num(res['Ia (mm)'], 1)} mm",
                 f"Chuva total ({num(dur_s, 0)} min, TR {tr_s} anos, blocos alternados) = {num(res['P total (mm)'], 1)} mm; "
@@ -1310,9 +1370,10 @@ elif pagina_selecionada == "Condutos Circulares":
         "mostrada é a da vazão de projeto na lâmina parcial do diâmetro adotado."
     )
     Q_default = st.session_state.get("q_projeto", 0.0)
-    Q = st.number_input("Vazão de Projeto Q (m³/s)", min_value=0.0, value=Q_default, format="%.3f")
-
-    with st.container(border=True):
+    col_dados, col_res = st.columns([2, 3])
+    with col_dados.container(border=True):
+        st.markdown("**Dados**")
+        Q = st.number_input("Vazão de Projeto Q (m³/s)", min_value=0.0, value=Q_default, format="%.3f")
         c1, c2 = st.columns(2)
         n = c1.number_input("Coeficiente de Manning (n)", min_value=0.010, value=0.013, format="%.3f")
         S = c2.number_input("Declividade do conduto S (m/m)", min_value=0.0001, value=0.0100, format="%.4f")
@@ -1329,87 +1390,92 @@ elif pagina_selecionada == "Condutos Circulares":
             help="Razão máxima de enchimento aceita para a vazão de projeto (comumente 0,85 para evitar escoamento próximo à seção plena). O diâmetro adotado é o menor da série que atende à capacidade e a este critério."
         )
 
-    if st.button("Dimensionar Conduto"):
-        if Q > 0:
-            d_teorico = diametro_teorico_circular(Q, n, S)
-            dn_mm, Q_calc = dimensionar_conduto_circular(Q, n, S, d_min_mm=d_min_mm, criterio_yD=criterio_yD)
-            # DN que bastaria so pela capacidade a secao cheia, para informar quando o y/D exige um maior
-            dn_capacidade, _ = dimensionar_conduto_circular(Q, n, S, d_min_mm=d_min_mm, criterio_yD=None)
+    if col_dados.button("Dimensionar Conduto", type="primary"):
+        with col_res:
+            if Q > 0:
+                d_teorico = diametro_teorico_circular(Q, n, S)
+                dn_mm, Q_calc = dimensionar_conduto_circular(Q, n, S, d_min_mm=d_min_mm, criterio_yD=criterio_yD)
+                # DN que bastaria so pela capacidade a secao cheia, para informar quando o y/D exige um maior
+                dn_capacidade, _ = dimensionar_conduto_circular(Q, n, S, d_min_mm=d_min_mm, criterio_yD=None)
 
-            if dn_mm:
-                d_rec = dn_mm / 1000.0
-                st.success(f"**Diâmetro comercial adotado: DN {dn_mm}** (diâmetro teórico mínimo: {d_teorico * 1000:.0f} mm)")
-                if d_teorico * 1000 < d_min_mm:
-                    st.info(f"O diâmetro teórico é menor que o mínimo de projeto; adotado o mínimo (DN {d_min_mm}).")
-                if dn_capacidade and dn_capacidade < dn_mm:
-                    st.info(
-                        f"O DN {dn_capacidade} atende à capacidade a seção cheia, mas excede o enchimento máximo "
-                        f"(y/D ≤ {criterio_yD:.2f}); adotado o DN {dn_mm}."
-                    )
-                A_cheia = (math.pi / 4.0) * d_rec**2
-                R = d_rec / 4.0
-                tau = tau_medio(R, S)
-                razao_yD, dentro_criterio = razao_enchimento_conduto_circular(Q, d_rec, n, S, criterio_max=criterio_yD)
-                # Velocidade para a vazao de projeto, na secao parcialmente cheia do DN adotado
-                A_molhada = geom_circular_parcial(d_rec, razao_yD * d_rec)[0] if razao_yD else 0.0
-                V = Q / A_molhada if A_molhada > 0 else Q_calc / A_cheia
+                if dn_mm:
+                    d_rec = dn_mm / 1000.0
+                    st.markdown(f"**Diâmetro comercial adotado: DN {dn_mm}** (teórico mínimo: {num(d_teorico * 1000, 0)} mm)")
+                    if d_teorico * 1000 < d_min_mm:
+                        st.info(f"O diâmetro teórico é menor que o mínimo de projeto; adotado o mínimo (DN {d_min_mm}).")
+                    if dn_capacidade and dn_capacidade < dn_mm:
+                        st.info(
+                            f"O DN {dn_capacidade} atende à capacidade a seção cheia, mas excede o enchimento máximo "
+                            f"(y/D ≤ {criterio_yD:.2f}); adotado o DN {dn_mm}."
+                        )
+                    A_cheia = (math.pi / 4.0) * d_rec**2
+                    R = d_rec / 4.0
+                    tau = tau_medio(R, S)
+                    razao_yD, dentro_criterio = razao_enchimento_conduto_circular(Q, d_rec, n, S, criterio_max=criterio_yD)
+                    # Velocidade para a vazao de projeto, na secao parcialmente cheia do DN adotado
+                    A_molhada = geom_circular_parcial(d_rec, razao_yD * d_rec)[0] if razao_yD else 0.0
+                    V = Q / A_molhada if A_molhada > 0 else Q_calc / A_cheia
 
-                c1, c2 = st.columns(2)
-                c1.metric("Diâmetro teórico mínimo (cálculo contínuo)", f"{d_teorico * 1000:.0f} mm")
-                c2.metric("Diâmetro comercial adotado", f"DN {dn_mm}")
-                c1.metric(f"Vazão de capacidade do DN {dn_mm} (seção cheia)", f"{Q_calc:.3f} m³/s")
-                c2.metric(f"Velocidade na vazão de projeto (DN {dn_mm})", f"{V:.3f} m/s")
-                c1.metric("Área da seção cheia", f"{A_cheia:.3f} m²")
-                c2.metric("Tensão de arraste média (seção cheia)", f"{tau:.2f} Pa")
+                    c1, c2, c3 = st.columns(3)
+                    c1.metric("Diâmetro adotado", f"DN {dn_mm}")
+                    c2.metric("Velocidade", f"{num(V)} m/s", help=f"Na vazão de projeto, com a lâmina parcial do DN {dn_mm}.")
+                    c3.metric("Enchimento y/D", num(razao_yD) if razao_yD is not None else "—")
+                    st.dataframe(pd.DataFrame([
+                        ("Diâmetro teórico mínimo (cálculo contínuo)", f"{num(d_teorico * 1000, 0)} mm"),
+                        (f"Capacidade do DN {dn_mm} a seção cheia", f"{num(Q_calc, 3)} m³/s"),
+                        ("Área da seção cheia", f"{num(A_cheia, 3)} m²"),
+                        ("Tensão de arraste média (seção cheia)", f"{num(tau)} Pa"),
+                    ], columns=["Grandeza", "Valor"]), hide_index=True, use_container_width=True)
 
-                if V < V_MIN_GALERIA:
-                    st.warning(f"Velocidade abaixo da mínima de autolimpeza usual ({V_MIN_GALERIA:.2f} m/s em galerias de "
-                               "concreto; SUDERHSA, 2002): risco de sedimentação. Considere maior declividade.")
-                elif V > V_MAX_GALERIA:
-                    st.warning(f"Velocidade acima da máxima usual ({V_MAX_GALERIA:.1f} m/s em galerias de concreto; "
-                               "SUDERHSA, 2002): risco de erosão. Considere poços de queda ou menor declividade.")
-                else:
-                    st.caption(f"Velocidade dentro da faixa usual para galerias de concreto ({V_MIN_GALERIA:.2f} a "
-                               f"{V_MAX_GALERIA:.1f} m/s; SUDERHSA, 2002). Recobrimento mínimo usual sem proteção "
-                               "estrutural: 1,0 m.")
-                if razao_yD is not None:
-                    c1, c2 = st.columns(2)
-                    c1.metric(f"Razão de enchimento na vazão de projeto (y/D, DN {dn_mm})", f"{razao_yD:.2f}")
-                    if dentro_criterio:
-                        c2.success(f"Dentro do critério de projeto (y/D ≤ {criterio_yD:.2f}).")
+                    if V < V_MIN_GALERIA:
+                        st.warning(f"Velocidade abaixo da mínima de autolimpeza usual ({V_MIN_GALERIA:.2f} m/s em galerias de "
+                                   "concreto; SUDERHSA, 2002): risco de sedimentação. Considere maior declividade.")
+                    elif V > V_MAX_GALERIA:
+                        st.warning(f"Velocidade acima da máxima usual ({V_MAX_GALERIA:.1f} m/s em galerias de concreto; "
+                                   "SUDERHSA, 2002): risco de erosão. Considere poços de queda ou menor declividade.")
                     else:
-                        c2.warning(f"Acima do critério de projeto (y/D ≤ {criterio_yD:.2f}).")
-                else:
-                    st.warning("Não foi possível calcular a razão de enchimento (y/D) para esta combinação de parâmetros.")
+                        st.caption(f"Velocidade dentro da faixa usual para galerias de concreto ({V_MIN_GALERIA:.2f} a "
+                                   f"{V_MAX_GALERIA:.1f} m/s; SUDERHSA, 2002). Recobrimento mínimo usual sem proteção "
+                                   "estrutural: 1,0 m.")
+                    if razao_yD is not None:
+                        if dentro_criterio:
+                            st.success(f"Enchimento dentro do critério de projeto (y/D ≤ {num(criterio_yD)}).")
+                        else:
+                            st.warning(f"Enchimento acima do critério de projeto (y/D ≤ {num(criterio_yD)}).")
+                    else:
+                        st.warning("Não foi possível calcular a razão de enchimento (y/D) para esta combinação de parâmetros.")
 
-                mostrar_memoria(memoria_conduto(Q, n, S, d_teorico, dn_mm, Q_calc, razao_yD, A_molhada, V), "Conduto circular")
-                st.session_state['conduto_d_teorico'] = d_teorico
-                st.session_state['conduto_dn_mm'] = dn_mm
-                st.session_state['conduto_d_rec'] = d_rec
-                st.session_state['conduto_Q_calc'] = Q_calc
-                st.session_state['conduto_V'] = V
-                st.session_state['conduto_razao_yD'] = razao_yD
-                st.session_state['conduto_dentro_criterio'] = dentro_criterio
-            else:
-                dn_max = max(DIAMETROS_COMERCIAIS_CONCRETO_MM)
-                Q_max = q_manning_circular_cheia(dn_max / 1000.0, n, S)
-                if Q > Q_max:
-                    motivo = (f"**A vazão de projeto ({Q:.3f} m³/s) excede a capacidade do maior diâmetro da série "
-                              f"(DN {dn_max}: {Q_max:.3f} m³/s).**")
+                    mostrar_memoria(memoria_conduto(Q, n, S, d_teorico, dn_mm, Q_calc, razao_yD, A_molhada, V), "Conduto circular")
+                    st.session_state['conduto_d_teorico'] = d_teorico
+                    st.session_state['conduto_dn_mm'] = dn_mm
+                    st.session_state['conduto_d_rec'] = d_rec
+                    st.session_state['conduto_Q_calc'] = Q_calc
+                    st.session_state['conduto_V'] = V
+                    st.session_state['conduto_razao_yD'] = razao_yD
+                    st.session_state['conduto_dentro_criterio'] = dentro_criterio
                 else:
-                    motivo = (f"**Nenhum diâmetro da série atende ao enchimento máximo (y/D ≤ {criterio_yD:.2f}) "
-                              f"para a vazão de projeto ({Q:.3f} m³/s)**, embora o DN {dn_max} tenha capacidade a seção cheia de {Q_max:.3f} m³/s.")
-                st.error(
-                    f"{motivo} O diâmetro teórico mínimo seria de {d_teorico * 1000:.0f} mm. "
-                    "Nenhum conduto foi dimensionado: considere condutos em paralelo, maior declividade ou outra seção (ex.: galeria celular ou canal aberto)."
-                )
-                # Remove um dimensionamento anterior para que ele nao va parar no relatorio PDF
-                for chave in ('conduto_d_teorico', 'conduto_dn_mm', 'conduto_d_rec', 'conduto_Q_calc',
-                              'conduto_V', 'conduto_razao_yD', 'conduto_dentro_criterio'):
-                    st.session_state.pop(chave, None)
-                st.session_state.get("memoria", {}).pop("Conduto circular", None)
-        else:
-            st.info("A vazão de projeto deve ser maior que zero.")
+                    dn_max = max(DIAMETROS_COMERCIAIS_CONCRETO_MM)
+                    Q_max = q_manning_circular_cheia(dn_max / 1000.0, n, S)
+                    if Q > Q_max:
+                        motivo = (f"**A vazão de projeto ({Q:.3f} m³/s) excede a capacidade do maior diâmetro da série "
+                                  f"(DN {dn_max}: {Q_max:.3f} m³/s).**")
+                    else:
+                        motivo = (f"**Nenhum diâmetro da série atende ao enchimento máximo (y/D ≤ {criterio_yD:.2f}) "
+                                  f"para a vazão de projeto ({Q:.3f} m³/s)**, embora o DN {dn_max} tenha capacidade a seção cheia de {Q_max:.3f} m³/s.")
+                    st.error(
+                        f"{motivo} O diâmetro teórico mínimo seria de {d_teorico * 1000:.0f} mm. "
+                        "Nenhum conduto foi dimensionado: considere condutos em paralelo, maior declividade ou outra seção (ex.: galeria celular ou canal aberto)."
+                    )
+                    # Remove um dimensionamento anterior para que ele nao va parar no relatorio PDF
+                    for chave in ('conduto_d_teorico', 'conduto_dn_mm', 'conduto_d_rec', 'conduto_Q_calc',
+                                  'conduto_V', 'conduto_razao_yD', 'conduto_dentro_criterio'):
+                        st.session_state.pop(chave, None)
+                    st.session_state.get("memoria", {}).pop("Conduto circular", None)
+            else:
+                st.info("A vazão de projeto deve ser maior que zero.")
+
+    else:
+        col_res.info("Informe a vazão e os parâmetros do conduto e clique em dimensionar.")
 
 # --- ABA: CANAIS ABERTOS ---
 elif pagina_selecionada == "Canais Abertos":
@@ -1422,38 +1488,31 @@ elif pagina_selecionada == "Canais Abertos":
     )
 
     with st.container(border=True):
-        st.subheader("Parâmetros Gerais do Canal")
-        c1, c2 = st.columns(2)
+        st.markdown("**Seção e rugosidade**")
+        tipo = st.segmented_control("Tipo de seção", ["Trapezoidal", "Retangular", "Triangular"], default="Trapezoidal",
+                                    key="canal_tipo") or "Trapezoidal"
+        c1, c2, c3, c4 = st.columns(4)
         S_canal = c1.number_input("Declividade do canal (S)", value=0.001, format="%.4f", key="canal_S")
         mat = c2.selectbox("Material (rugosidade típica)", list(MATERIAIS_MANNING.keys()), index=0, key="canal_mat")
-        n_canal = st.number_input("Coeficiente de Manning (n)", value=float(MATERIAIS_MANNING[mat]), format="%.3f", key="canal_n")
-        tipo = st.selectbox("Tipo de seção", ["Trapezoidal", "Retangular", "Triangular"], key="canal_tipo")
+        n_canal = c2.number_input("Coeficiente de Manning (n)", value=float(MATERIAIS_MANNING[mat]), format="%.3f", key="canal_n")
         b = 0.0
         z = 0.0
         if tipo == "Trapezoidal":
-            c3, c4 = st.columns(2)
             b = c3.number_input("Largura da base (b)", value=1.0, key="canal_b_trap")
-            z = c4.number_input("Talude (z)", value=1.5, key="canal_z_trap")
+            z = c4.number_input("Talude (z)", value=1.5, key="canal_z_trap", help="Horizontal por vertical (z:1).")
         elif tipo == "Retangular":
-            b = st.number_input("Largura (b)", value=1.0, key="canal_b_ret")
+            b = c3.number_input("Largura (b)", value=1.0, key="canal_b_ret")
         elif tipo == "Triangular":
-            z = st.number_input("Talude (z)", value=1.5, key="canal_z_tri")
+            z = c3.number_input("Talude (z)", value=1.5, key="canal_z_tri", help="Horizontal por vertical (z:1).")
 
-    st.divider()
-    st.subheader("Calculadoras Hidráulicas")
+    aba_y, aba_q, aba_b = st.tabs(["Profundidade normal para uma vazão", "Capacidade da seção",
+                                   "Largura da base para uma vazão"])
 
-    with st.container(border=True):
-        st.markdown("#### 1. Verificar Capacidade da Seção")
-        y_verif = st.number_input("Profundidade (y) para verificação", value=0.5, key="y_verif")
-        if st.button("Verificar Vazão"):
-            A, P, T = geom_trapezio(b, z, y_verif)
-            Q_calc = manning_Q(A, P, S_canal, n_canal)
-            st.metric("Capacidade de vazão do canal", f"{Q_calc:.3f} m³/s")
-
-    with st.container(border=True):
-        st.markdown("#### 2. Dimensionar Profundidade (y)")
-        q_dim_y = st.number_input("Vazão de Projeto (Q)", min_value=0.0, value=st.session_state.get("q_projeto", 0.0), format="%.3f", key="q_dim_y")
-        if st.button("Calcular Profundidade (y)"):
+    with aba_y:
+        col_dados, col_res = st.columns([2, 3])
+        q_dim_y = col_dados.number_input("Vazão de Projeto (Q)", min_value=0.0, value=st.session_state.get("q_projeto", 0.0),
+                                         format="%.3f", key="q_dim_y")
+        if col_dados.button("Calcular Profundidade (y)", type="primary"):
             if q_dim_y > 0:
                 yn = y_normal(q_dim_y, b, z, S_canal, n_canal)
                 if yn:
@@ -1461,51 +1520,65 @@ elif pagina_selecionada == "Canais Abertos":
                     A, P, T = geom_trapezio(b, z, yn)
                     Fr = froude(q_dim_y, A, T)
                     regime = "Subcrítico" if yn > yc else "Supercrítico"
-                    st.session_state.update({'canal_V': q_dim_y / A if A > 0 else None,
+                    st.session_state.update({'canal_V': q_dim_y / A if A > 0 else None, 'canal_Fr': Fr,
                                              'canal_yn': yn, 'canal_yc': yc, 'canal_regime': regime,
                                              'canal_memoria': memoria_canal(q_dim_y, b, z, S_canal, n_canal, yn, A, P, T, yc, Fr)})
                 else:
-                    st.error("Não foi possível encontrar a profundidade.")
+                    col_dados.error("Não foi possível encontrar a profundidade.")
                     st.session_state.pop('canal_yn', None)
             else:
-                st.warning("Informe uma vazão de projeto > 0.")
-        if st.session_state.get('canal_yn'):
-            st.success(f"**Profundidade normal (y) encontrada: {st.session_state['canal_yn']:.3f} m**")
-            c1, c2 = st.columns(2)
-            c1.metric("Profundidade Crítica (yc)", f"{st.session_state['canal_yc']:.3f} m")
-            c2.metric("Regime de Escoamento", st.session_state['canal_regime'])
-            V_canal = st.session_state.get('canal_V')
-            if V_canal:
-                c1, c2 = st.columns(2)
-                c1.metric("Velocidade média", f"{V_canal:.2f} m/s")
-                rev = c2.selectbox("Revestimento (velocidade máxima admissível, DNIT IPR-724, Tab. 31)",
-                                   list(V_MAX_REVESTIMENTO), index=list(V_MAX_REVESTIMENTO).index("Concreto de cimento Portland"),
-                                   key="canal_rev")
-                v_lo, v_hi = V_MAX_REVESTIMENTO[rev]
-                faixa = f"{v_hi:.2f} m/s" if v_lo == v_hi else f"{v_lo:.2f} a {v_hi:.2f} m/s"
-                if V_canal > v_hi:
-                    st.warning(f"Velocidade acima da máxima admissível para {rev.lower()} ({faixa}): risco de erosão.")
-                elif V_canal > v_lo:
-                    st.info(f"Velocidade dentro da faixa-limite para {rev.lower()} ({faixa}): verifique as condições locais.")
-                else:
-                    st.success(f"Velocidade abaixo da máxima admissível para {rev.lower()} ({faixa}).")
-            mostrar_memoria(st.session_state['canal_memoria'], "Canal aberto")
+                col_dados.warning("Informe uma vazão de projeto > 0.")
+        with col_res:
+            if st.session_state.get('canal_yn'):
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Profundidade normal", f"{num(st.session_state['canal_yn'], 3)} m")
+                c2.metric("Profundidade crítica", f"{num(st.session_state['canal_yc'], 3)} m")
+                c3.metric("Regime", st.session_state['canal_regime'],
+                          help=f"Froude = {num(st.session_state.get('canal_Fr') or 0)}")
+                V_canal = st.session_state.get('canal_V')
+                if V_canal:
+                    c1, c2 = st.columns([1, 2])
+                    c1.metric("Velocidade média", f"{num(V_canal)} m/s")
+                    rev = c2.selectbox("Revestimento (velocidade máxima admissível, DNIT IPR-724, Tab. 31)",
+                                       list(V_MAX_REVESTIMENTO), index=list(V_MAX_REVESTIMENTO).index("Concreto de cimento Portland"),
+                                       key="canal_rev")
+                    v_lo, v_hi = V_MAX_REVESTIMENTO[rev]
+                    faixa = f"{num(v_hi)} m/s" if v_lo == v_hi else f"{num(v_lo)} a {num(v_hi)} m/s"
+                    if V_canal > v_hi:
+                        st.warning(f"Velocidade acima da máxima admissível para {rev.lower()} ({faixa}): risco de erosão.")
+                    elif V_canal > v_lo:
+                        st.info(f"Velocidade dentro da faixa-limite para {rev.lower()} ({faixa}): verifique as condições locais.")
+                    else:
+                        st.success(f"Velocidade abaixo da máxima admissível para {rev.lower()} ({faixa}).")
+                mostrar_memoria(st.session_state['canal_memoria'], "Canal aberto")
+            else:
+                st.info("Informe a vazão e clique em calcular.")
 
-    with st.container(border=True):
-        st.markdown("#### 3. Dimensionar Largura da Base (b)")
-        q_dim_b = st.number_input("Vazão de Projeto (Q)", min_value=0.0, value=st.session_state.get("q_projeto", 0.0), format="%.3f", key="q_dim_b")
-        y_proj = st.number_input("Profundidade de projeto (y)", value=0.5, key="y_proj_b")
-        if st.button("Calcular Largura (b)", disabled=(tipo == "Triangular")):
-            if tipo == "Triangular":
-                st.info("O dimensionamento de largura não se aplica a canais triangulares (b=0).")
-            elif q_dim_b > 0:
+    with aba_q:
+        col_dados, col_res = st.columns([2, 3])
+        y_verif = col_dados.number_input("Profundidade (y) para verificação", value=0.5, key="y_verif")
+        if col_dados.button("Verificar Vazão", type="primary"):
+            A, P, T = geom_trapezio(b, z, y_verif)
+            Q_calc = manning_Q(A, P, S_canal, n_canal)
+            col_res.metric("Capacidade de vazão do canal", f"{num(Q_calc, 3)} m³/s",
+                           help=f"Área molhada {num(A, 3)} m²; perímetro molhado {num(P, 3)} m.")
+
+    with aba_b:
+        col_dados, col_res = st.columns([2, 3])
+        q_dim_b = col_dados.number_input("Vazão de Projeto (Q)", min_value=0.0, value=st.session_state.get("q_projeto", 0.0),
+                                         format="%.3f", key="q_dim_b")
+        y_proj = col_dados.number_input("Profundidade de projeto (y)", value=0.5, key="y_proj_b")
+        if tipo == "Triangular":
+            col_res.info("O dimensionamento de largura não se aplica a canais triangulares (b = 0).")
+        elif col_dados.button("Calcular Largura (b)", type="primary"):
+            if q_dim_b > 0:
                 b_sol = b_para_Q(q_dim_b, z, y_proj, S_canal, n_canal)
                 if b_sol:
-                    st.success(f"**Largura (b) encontrada: {b_sol:.3f} m**")
+                    col_res.metric("Largura da base necessária", f"{num(b_sol, 3)} m")
                 else:
-                    st.error("Não foi possível encontrar a largura.")
+                    col_res.error("Não foi possível encontrar a largura.")
             else:
-                st.warning("Informe uma vazão de projeto > 0.")
+                col_res.warning("Informe uma vazão de projeto > 0.")
 
 # --- ABA: DETENÇÃO ---
 elif pagina_selecionada == "Detenção":
@@ -1522,26 +1595,28 @@ elif pagina_selecionada == "Detenção":
     if not eq:
         st.warning("Defina uma equação de chuvas intensas na aba Equação IDF primeiro.")
     else:
-        c1, c2, c3 = st.columns(3)
+        caixa = st.container(border=True)
+        c1, c2, c3 = caixa.columns(3)
         A_d = c1.number_input("Área de contribuição (ha) ", min_value=0.01,
                               value=float(st.session_state.get("vazao_A") or 5.0), key="det_A")
         C_d = c2.number_input("C após a urbanização", 0.05, 1.0, float(st.session_state.get("vazao_C") or 0.8), key="det_C")
         tr_d = c3.number_input("Período de retorno (anos)  ", min_value=1, value=10, key="det_tr")
-        modo_qs = st.radio("Vazão de saída (Qs):", ["Vazão de pré-urbanização (Método Racional)",
+        modo_qs = caixa.segmented_control("Vazão de saída (Qs)", ["Vazão de pré-urbanização (Método Racional)",
                                                     "Vazão específica de regulamento (L/s·ha)", "Valor informado"],
-                           key="det_modo", horizontal=True)
+                           default="Vazão de pré-urbanização (Método Racional)",
+                           key="det_modo") or "Vazão de pré-urbanização (Método Racional)"
         if modo_qs.startswith("Vazão de pré"):
-            c1, c2 = st.columns(2)
+            c1, c2 = caixa.columns(2)
             C_pre = c1.number_input("C antes da urbanização", 0.05, 1.0, 0.25, key="det_Cpre")
             tc_pre = c2.number_input("Tempo de concentração antes da urbanização (min)", min_value=1.0,
                                      value=float(round(st.session_state.get("tc_min") or 30.0, 1)), key="det_tcpre")
             i_pre = float(intensidade_equacao(eq["K"], eq["a"], eq["b"], eq["c"], tr_d, tc_pre))
             Qs = calcular_vazao_racional(C_pre, i_pre, A_d)
-            st.caption(f"Qs = C·i·A/360 = {C_pre:.2f} × {i_pre:.1f} × {A_d:.2f} / 360 = **{Qs:.3f} m³/s** "
+            caixa.caption(f"Qs = C·i·A/360 = {C_pre:.2f} × {i_pre:.1f} × {A_d:.2f} / 360 = **{Qs:.3f} m³/s** "
                        f"(i para t = {tc_pre:g} min e TR = {tr_d} anos).")
         elif modo_qs.startswith("Vazão específica"):
             opcoes_qe = list(VAZAO_RESTRICAO) + ["Outro valor"]
-            c1, c2 = st.columns(2)
+            c1, c2 = caixa.columns(2)
             reg = c1.selectbox("Regulamento", opcoes_qe, key="det_reg")
             if reg == "Outro valor":
                 qe = c2.number_input("Vazão específica (L/s·ha)", min_value=0.0, value=20.0, key="det_qe")
@@ -1549,10 +1624,10 @@ elif pagina_selecionada == "Detenção":
                 qe = VAZAO_RESTRICAO[reg][0]
                 c2.caption(f"Fonte: {VAZAO_RESTRICAO[reg][1]}. Confira o regulamento vigente do seu município.")
             Qs = qe * A_d / 1000.0
-            st.caption(f"Qs = {qe:g} L/(s·ha) × {A_d:.2f} ha = **{Qs:.3f} m³/s**.")
+            caixa.caption(f"Qs = {qe:g} L/(s·ha) × {A_d:.2f} ha = **{Qs:.3f} m³/s**.")
         else:
-            Qs = st.number_input("Vazão de saída Qs (m³/s)", min_value=0.0, value=0.1, format="%.3f", key="det_Qs")
-        if st.button("Calcular Volume"):
+            Qs = caixa.number_input("Vazão de saída Qs (m³/s)", min_value=0.0, value=0.1, format="%.3f", key="det_Qs")
+        if caixa.button("Calcular Volume", type="primary"):
             curva, res = volume_curva_envelope(eq, tr_d, C_d, A_d, Qs)
             st.session_state["detencao"] = {"curva": curva, "res": res, "params": (A_d, C_d, tr_d, Qs)}
         if st.session_state.get("detencao"):
@@ -1562,7 +1637,8 @@ elif pagina_selecionada == "Detenção":
             c1, c2, c3 = st.columns(3)
             c1.metric("Volume de detenção", f"{res['Volume de detenção (m³)']:,.0f} m³".replace(",", "."))
             c2.metric("Duração crítica", f"{res['Duração crítica (min)']:.0f} min")
-            c3.metric("Volume por hectare", f"{res['Volume de detenção (m³)'] / A_d:,.0f} m³/ha".replace(",", "."))
+            c3.metric("Volume por hectare", f"{res['Volume de detenção (m³)'] / A_d:,.0f} m³/ha".replace(",", "."),
+                      help=f"Vazão de saída: {num(Qs, 3)} m³/s.")
             if res["no_limite"]:
                 st.warning("O volume máximo ocorreu no limite de 24 h: a vazão de saída é pequena demais para a área "
                            "e o volume calculado é só um limite inferior.")
@@ -1581,9 +1657,10 @@ elif pagina_selecionada == "Detenção":
             fig.update_xaxes(range=[0, x_max])
             fig.update_yaxes(range=[0, 1.1 * visivel[["Volume afluente (m³)", "Volume efluente (m³)"]].max().max()])
             fig.update_layout(template="plotly_white", height=440, xaxis_title="Duração (min)", yaxis_title="Volume (m³)",
-                              title="Curva envelope: o volume do reservatório é a maior distância entre as curvas",
+                              margin=dict(t=10, b=10, l=10, r=10), legend=dict(orientation="h", y=1.1, x=0),
                               paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-            st.plotly_chart(fig, use_container_width=True)
+            st.markdown("**Curva envelope** — o volume do reservatório é a maior distância entre as curvas")
+            st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
             botoes_exportar(curva.round(2), "curva_envelope")
             mostrar_memoria([
                 "Método da curva envelope (Silveira e Goldenfum, 2007): V(t) = [C·i(TR, t)·A/360 − Qs]·60·t",
@@ -1617,28 +1694,31 @@ elif pagina_selecionada == "Cenários":
             A_c = c4.number_input("Área (ha)", min_value=0.01, value=float(st.session_state.get("vazao_A") or 5.0), key="cen_A")
             n_c = c5.number_input("n de Manning", min_value=0.009, value=0.013, format="%.3f", key="cen_n")
             S_c = c6.number_input("Declividade S (m/m)", min_value=0.0001, value=0.01, format="%.4f", key="cen_S")
-        padroes = {"TR": "2, 5, 10, 25, 50, 100", "C": "0.3, 0.5, 0.7, 0.9", "n": "0.011, 0.013, 0.015, 0.017",
-                   "S": "0.002, 0.005, 0.01, 0.02"}
-        c1, c2 = st.columns([1, 2])
-        param = c1.selectbox("Parâmetro a variar", list(PARAMETROS.keys()), format_func=lambda p: PARAMETROS[p], key="cen_param")
-        valores_txt = c2.text_input("Valores (separados por vírgula)", value=padroes[param], key=f"cen_vals_{param}")
-        if st.button("Comparar Cenários"):
+        padroes = {"TR": "2; 5; 10; 25; 50; 100", "C": "0,3; 0,5; 0,7; 0,9", "n": "0,011; 0,013; 0,015; 0,017",
+                   "S": "0,002; 0,005; 0,01; 0,02"}
+        param = st.segmented_control("Parâmetro a variar", list(PARAMETROS.keys()), default="TR",
+                                     format_func=lambda p: PARAMETROS[p], key="cen_param") or "TR"
+        c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
+        valores_txt = c1.text_input("Valores (separados por ponto e vírgula)", value=padroes[param], key=f"cen_vals_{param}")
+        if c2.button("Comparar Cenários", type="primary", use_container_width=True):
             try:
-                valores = [float(v) for v in valores_txt.split(",") if v.strip()]
+                partes = valores_txt.split(";") if ";" in valores_txt else valores_txt.split(" ")
+                valores = [float(v.strip().replace(",", ".")) for v in partes if v.strip()]
                 base = {"TR": tr_c, "C": C_c, "A_ha": A_c, "n": n_c, "S": S_c}
                 st.session_state["cenarios"] = (param, tabela_cenarios(eq, tc_c, base, param, valores))
             except ValueError:
-                st.error("Valores inválidos: use números separados por vírgula, com ponto decimal (ex.: 0.5, 0.7).")
+                st.error("Valores inválidos: use números separados por ponto e vírgula (ex.: 0,5; 0,7).")
         if st.session_state.get("cenarios") and st.session_state["cenarios"][0] == param:
             tab = st.session_state["cenarios"][1]
             col_x = PARAMETROS[param]
-            st.dataframe(tab.round(4), use_container_width=True)
+            st.dataframe(tabela_br(tab, 3), use_container_width=True, hide_index=True)
             fig_c = go.Figure(go.Scatter(x=tab[col_x], y=tab["Q (m³/s)"], mode="lines+markers+text",
                                          text=tab["DN adotado"], textposition="top center", line=dict(color="#1F6FB2")))
             fig_c.update_layout(xaxis_title=col_x, yaxis_title="Vazão de projeto (m³/s)", template="plotly_white",
-                                title="Vazão de projeto e DN adotado em cada cenário",
+                                margin=dict(t=10, b=10, l=10, r=10), height=380,
                                 paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-            st.plotly_chart(fig_c, use_container_width=True)
+            st.markdown("**Vazão de projeto e DN adotado em cada cenário**")
+            st.plotly_chart(fig_c, use_container_width=True, config={'displayModeBar': False})
             botoes_exportar(tab.round(4), f"cenarios_{param}")
 
 # --- ABA: SOBRE ---
