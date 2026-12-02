@@ -87,6 +87,7 @@ st.markdown("""
     }
     .stButton>button:hover { background-color: transparent; color: var(--primary-color); }
     [data-testid="stSidebar"] > div:first-child { padding-top: 1.5rem; }
+    [data-testid="stMetricValue"] { font-size: 1.9rem; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -350,73 +351,103 @@ elif pagina_selecionada == "Série de Chuva":
     else:
         df = st.session_state.df
         diaria = serie_diaria(df)
-        unidade = "Diário" if diaria else "Horário"
+        unidade = "diário" if diaria else "horário"
+        cobertura = cached_cobertura(df)
+        cob_min = float(st.session_state.get("cobertura_minima_idf", COBERTURA_MINIMA_ANO))
 
-        _, col_btn = st.columns([5, 1])
-        with col_btn:
-            if st.button("Alterar Arquivo"):
-                st.session_state.clear()
-                st.rerun()
-
-        st.markdown("## <i class='fas fa-chart-bar'></i> Série de Chuva e Máximas Anuais", unsafe_allow_html=True)
+        st.markdown("## <i class='fas fa-chart-bar'></i> Série de Chuva", unsafe_allow_html=True)
+        c_arq, c_btn = st.columns([5, 1], vertical_alignment="center")
+        c_arq.caption(f"Arquivo: **{st.session_state.get('serie_nome', 'carregado pelo usuário')}**")
+        if c_btn.button("Trocar arquivo", type="tertiary"):
+            st.session_state.clear()
+            st.rerun()
         explicar(
             "Antes de qualquer análise estatística, olhe a série: o período, as falhas (trechos sem registro), "
-            "a sazonalidade e os eventos extremos. Falhas **não** são chuva zero: o PLUVIAH as mantém como falha e, "
-            "na aba Curvas IDF, só usa no ajuste os anos com cobertura suficiente. "
+            "a sazonalidade e os eventos extremos. Falhas **não** são chuva zero: o PLUVIAH as mantém como falha "
+            "(aparecem como interrupções no gráfico) e, na aba Curvas IDF, só usa no ajuste os anos com cobertura "
+            "suficiente. "
             + ("Esta é uma **série diária** (pluviômetro): as chuvas de menor duração serão obtidas por "
                "**desagregação**, multiplicando a máxima de 1 dia por coeficientes (DAEE/CETESB, 1980)."
                if diaria else "")
         )
 
-        col1, col2, col3 = st.columns(3)
-        col1.metric("Período Analisado", f"{df.index.year.min()}–{df.index.year.max()}")
-        col2.metric("Total de Registros", f"{len(df):,}".replace(",", "."))
-        col3.metric(f"Máximo {unidade}", f"{df['precipitacao'].max():.1f} mm")
+        anos_ok = int((cobertura >= cob_min).sum())
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Período", f"{df.index.year.min()}–{df.index.year.max()}")
+        c2.metric("Registros", f"{len(df):,}".replace(",", "."), help=f"Registros {unidade}s com dado.")
+        c3.metric("Anos completos", f"{anos_ok} de {len(cobertura)}",
+                  help=f"Anos com pelo menos {cob_min:.0f}% de {'dias' if diaria else 'horas'} com dado "
+                       "(critério da aba Curvas IDF).")
+        c4.metric(f"Máximo {unidade}", f"{num(df['precipitacao'].max(), 1)} mm")
 
-        st.subheader(f"Série Temporal da Precipitação ({'Diária' if diaria else 'Horária'})")
-        fig_hourly = go.Figure(data=go.Scatter(x=df.index, y=df['precipitacao'], mode='lines',
-                                               line=dict(color='#1F6FB2', width=1)))
-        fig_hourly.update_layout(
-            template="plotly_white", height=350, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-            xaxis_title="Data", yaxis_title="Precipitação (mm)",
-            title=f"Precipitação {'Diária' if diaria else 'Horária'} Registrada"
-        )
-        st.plotly_chart(fig_hourly, use_container_width=True, config={'displayModeBar': False})
+        # --- Precipitação registrada ---
+        c_sub, c_esc = st.columns([3, 2], vertical_alignment="bottom")
+        c_sub.subheader("Precipitação registrada")
+        escalas = ["Diária", "Mensal", "Anual"] if diaria else ["Horária", "Diária", "Mensal", "Anual"]
+        escala = c_esc.segmented_control("Escala", escalas, default="Diária" if not diaria else "Mensal",
+                                         key="serie_escala", label_visibility="collapsed") or ("Mensal" if diaria else "Diária")
+        regra = {"Horária": "h", "Diária": "D", "Mensal": "MS", "Anual": "YS"}[escala]
+        # min_count=1: período sem nenhum registro fica sem valor (interrupção no gráfico), não zero
+        serie_plot = df["precipitacao"].resample(regra).sum(min_count=1)
+        if escala in ("Horária", "Diária"):
+            fig_serie = go.Figure(go.Scattergl(x=serie_plot.index, y=serie_plot.values, mode="lines",
+                                               line=dict(color="#1F6FB2", width=1), connectgaps=False,
+                                               hovertemplate="%{x}<br>%{y:.1f} mm<extra></extra>"))
+        else:
+            fig_serie = go.Figure(go.Bar(x=serie_plot.index, y=serie_plot.values, marker_color="#1F6FB2",
+                                         hovertemplate="%{x|%b %Y}<br>%{y:.0f} mm<extra></extra>" if escala == "Mensal"
+                                         else "%{x|%Y}<br>%{y:.0f} mm<extra></extra>"))
+        fig_serie.update_layout(template="plotly_white", height=360, margin=dict(t=10, b=10, l=10, r=10),
+                                yaxis_title=f"Precipitação {escala.lower()} (mm)", xaxis_title=None,
+                                paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+        st.plotly_chart(fig_serie, use_container_width=True, config={'displayModeBar': False})
+        st.caption("Escolha a escala acima do gráfico. Interrupções na linha são falhas (períodos sem registro). Totais mensais e anuais de períodos "
+                   "com falhas parciais ficam subestimados. Use o zoom (arrastar sobre o gráfico) para ver eventos.")
 
-        st.subheader("Série Temporal da Precipitação (Agregada)")
-        opcoes_agreg = ['Mensal', 'Anual'] if diaria else ['Diária', 'Mensal', 'Anual']
-        aggregation_level = st.selectbox("Agregar dados por:", opcoes_agreg, index=0)
-        regra = {'Diária': 'D', 'Mensal': 'ME', 'Anual': 'YE'}[aggregation_level]
-        df_plot = df['precipitacao'].resample(regra).sum()
-        fig_serie = px.line(x=df_plot.index, y=df_plot.values, labels={'y': 'Precipitação (mm)', 'x': 'Data'},
-                            title=f"Precipitação Agregada ({aggregation_level})")
-        fig_serie.update_layout(template="plotly_white", height=400, paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-        st.plotly_chart(fig_serie, use_container_width=True)
-
+        # --- Máximas anuais ---
         st.divider()
-        st.subheader("Análise de Máximas Anuais")
-        duracao_max = st.selectbox("Selecione a duração para análise:", duracoes_disponiveis(df),
-                                   format_func=fmt_duracao, key='duracao_maximas')
+        st.subheader("Máximas anuais")
+        duracoes = duracoes_disponiveis(df)
+        duracao_max = st.segmented_control("Duração", duracoes, default=1 if 1 in duracoes else duracoes[0],
+                                              format_func=fmt_duracao, key="duracao_maximas",
+                                              label_visibility="collapsed") or (1 if 1 in duracoes else duracoes[0])
         with st.spinner(f"Calculando máximas para {fmt_duracao(duracao_max)}..."):
             maximas = cached_maximas_anuais(df, duracao_max, corrigir())
-            cobertura = cached_cobertura(df)
 
         if maximas.empty:
             st.warning("Dados insuficientes para calcular as máximas anuais.")
         else:
+            cob = cobertura.reindex(maximas.index)
+            usado = cob >= cob_min
             df_maximas = pd.DataFrame({
                 "Ano": maximas.index.astype(int),
                 "Precipitação Máxima (mm)": maximas.values.round(1),
-                "Cobertura do ano (%)": cobertura.reindex(maximas.index).round(1).values,
+                "Cobertura do ano (%)": cob.round(1).values,
+                "Usado no ajuste IDF": np.where(usado, "sim", "não"),
             })
-            fig_maximas = px.bar(df_maximas, x="Ano", y="Precipitação Máxima (mm)",
-                                 title=f"Precipitações Máximas Anuais para Duração de {fmt_duracao(duracao_max)}",
-                                 text_auto=".1f")
-            fig_maximas.update_layout(template="plotly_white", paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
-            fig_maximas.update_traces(marker_color='#1F6FB2', textposition='outside')
-            st.plotly_chart(fig_maximas, use_container_width=True)
-            with st.expander("Ver dados da tabela de máximas anuais"):
-                st.dataframe(df_maximas.set_index("Ano"), use_container_width=True)
+            fig_maximas = go.Figure()
+            for flag, nome, cor in [(True, f"Cobertura ≥ {cob_min:.0f}% (entra nas curvas IDF)", "#1F6FB2"),
+                                    (False, f"Cobertura < {cob_min:.0f}% (fica de fora)", "#B0B8C4")]:
+                sub = df_maximas[usado.values == flag]
+                if not sub.empty:
+                    fig_maximas.add_trace(go.Bar(
+                        x=sub["Ano"], y=sub["Precipitação Máxima (mm)"], name=nome, marker_color=cor, width=0.75,
+                        text=[num(v, 1) for v in sub["Precipitação Máxima (mm)"]], textposition="outside",
+                        customdata=sub["Cobertura do ano (%)"],
+                        hovertemplate="%{x}: %{y:.1f} mm<br>cobertura %{customdata:.0f}%<extra></extra>"))
+            fig_maximas.update_layout(template="plotly_white", height=380, margin=dict(t=10, b=10, l=10, r=10),
+                                      yaxis_title=f"Máxima de {fmt_duracao(duracao_max)} (mm)", xaxis_title=None,
+                                      xaxis=dict(dtick=1, tickangle=-45,
+                                                 range=[df_maximas["Ano"].min() - 0.6, df_maximas["Ano"].max() + 0.6]),
+                                      barmode="overlay",
+                                      legend=dict(orientation="h", y=1.08, x=0),
+                                      paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)')
+            st.plotly_chart(fig_maximas, use_container_width=True, config={'displayModeBar': False})
+            if not diaria:
+                st.caption(("Máximas corrigidas pelo fator de intervalo fixo (Weiss, 1964). " if corrigir() else "")
+                           + "Passe o mouse sobre as barras para ver a cobertura de cada ano.")
+            with st.expander("Ver a tabela de máximas anuais"):
+                st.dataframe(df_maximas, use_container_width=True, hide_index=True)
                 botoes_exportar(df_maximas, f"maximas_anuais_{fmt_duracao(duracao_max).replace(' ', '')}")
 
 # --- ABA: CURVAS IDF ---
