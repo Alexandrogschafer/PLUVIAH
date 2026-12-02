@@ -1747,6 +1747,8 @@ elif pagina_selecionada == "Sobre":
             "Programa de computador registrado no INPI sob o número **BR512026004361-1** "
             "(titular: Fundação Universidade Federal do Pampa; certificado expedido em 16/06/2026)."
         )
+        st.markdown("##### Versão online")
+        st.markdown("[https://pluviah.streamlit.app](https://pluviah.streamlit.app), sem instalação.")
         st.markdown("##### Código-fonte e licença")
         st.markdown(
             "Código aberto sob a licença MIT: [github.com/Alexandrogschafer/PLUVIAH]"
@@ -1757,7 +1759,8 @@ elif pagina_selecionada == "Sobre":
         st.markdown("##### Como citar")
         st.code(
             "SCHÄFER, A. G.; ROCHA, H. W. B. PLUVIAH: Plataforma de Análise Pluviométrica e Hidráulica. "
-            f"Versão {VERSAO}. Bagé: UNIPAMPA, 2026. Disponível em: https://github.com/Alexandrogschafer/PLUVIAH.",
+            f"Versão {VERSAO}. Bagé: UNIPAMPA, 2026. Disponível em: https://github.com/Alexandrogschafer/PLUVIAH. "
+            "Versão online: https://pluviah.streamlit.app.",
             language="text", wrap_lines=True)
         st.caption("A versão 1.0.0 está arquivada no Zenodo (DOI 10.5281/zenodo.21195629). Os metadados completos "
                    "estão no arquivo CITATION.cff do repositório.")

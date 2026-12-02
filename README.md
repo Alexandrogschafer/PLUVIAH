@@ -48,6 +48,12 @@ Reduz erros em planilhas e cálculos manuais, garantindo clareza e reprodutibili
 
 ---
 
+## Versão online
+
+O PLUVIAH pode ser usado direto no navegador, sem instalar nada: **[https://pluviah.streamlit.app](https://pluviah.streamlit.app)**.
+
+No plano gratuito do Streamlit Community Cloud, o site entra em espera depois de alguns dias sem acesso; quem abrir depois clica em um botão para reativá-lo e aguarda cerca de um minuto.
+
 ## Instalação e Uso
 
 1. Clone o repositório:
