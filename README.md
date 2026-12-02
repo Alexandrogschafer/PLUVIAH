@@ -8,7 +8,7 @@ Plataforma de Análise Pluviométrica e Hidráulica
 
 **Versão 1.1.0**: veja as novidades e as mudanças que alteram resultados em relação à v1.0.0 no [CHANGELOG](CHANGELOG.md).
 
-O **PLUVIAH** é um software acadêmico-institucional desenvolvido em Python (Streamlit) para apoiar engenheiros, professores e estudantes no estudo de hidrologia e hidráulica.
+O **PLUVIAH** é um software acadêmico-institucional desenvolvido em Python (Streamlit) para apoiar professores, estudantes, engenheiros e profissionais já formados que queiram estudar hidrologia e hidráulica.
 
 Ele integra, em um único ambiente, com a explicação de cada etapa e a memória de cálculo:
 
@@ -23,6 +23,15 @@ Ele integra, em um único ambiente, com a explicação de cada etapa e a memóri
 * Capacidade de sarjetas e bocas de lobo
 * Aba de normas e referências (leis, normas ABNT, manuais) e tabelas de uso diário com fonte: TR, C, CN, n de Manning, velocidades e critérios de rede
 * Comparação de cenários, exportação das tabelas (CSV e Excel) e relatório em PDF
+
+### Uso sem série de chuva
+
+A página **Início** explica o que o software faz e por onde começar. Nem tudo depende de carregar um arquivo CSV:
+
+* **Precisam da série:** Série de Chuva, Curvas IDF e o ajuste da equação de chuvas intensas.
+* **Funcionam sem a série:** basta digitar uma equação de chuvas intensas publicada para seguir até a chuva de projeto, o hietograma, a vazão, o hidrograma, a detenção e os cenários. Tempo de concentração, condutos, canais, sarjetas e bocas de lobo e a página de normas e referências não precisam de equação nem de série.
+
+A página **Sobre** traz a versão, os autores, o registro, a licença, a forma de citar e o contato.
 
 ---
 
@@ -75,18 +84,32 @@ No plano gratuito do Streamlit Community Cloud, o site entra em espera depois de
    streamlit run pluviah/dashboard.py
    ```
 
+   Rode o comando a partir da pasta raiz do repositório. O PLUVIAH foi testado com Python 3.12 e 3.13.
+
+4. (Opcional) Rode os testes automatizados:
+
+   ```bash
+   pip install -r requirements-dev.txt
+   pytest
+   ```
+
 ---
 
 ## Estrutura do Repositório
 
 ```
-pluviah/         # Código-fonte principal
-dados/           # Série de exemplo (INMET A827, Bagé-RS, 2007–2025)
-docs/            # Documentação, manuais e imagens
-requirements.txt # Dependências do projeto
-README.md        # Apresentação do projeto
-CHANGELOG.md     # Histórico de versões
-LICENSE          # Licença MIT
+pluviah/              # Código-fonte (dashboard.py e um módulo por cálculo)
+pluviah/tests/        # Testes unitários dos cálculos
+tests/                # Teste de importação do pacote
+dados/                # Série de exemplo (INMET A827, Bagé-RS, 2007–2025)
+docs/                 # Manual (manual.md), exemplos e imagens
+assets/               # Ícone e logotipo usados no dashboard
+.streamlit/           # Tema da interface
+requirements.txt      # Dependências do projeto
+requirements-dev.txt  # Dependências para testes e desenvolvimento
+CITATION.cff          # Metadados para citação
+CHANGELOG.md          # Histórico de versões
+LICENSE               # Licença MIT
 ```
 
 ---
